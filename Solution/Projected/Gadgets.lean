@@ -4,6 +4,8 @@ import Clean.Circuit
 import Clean.Gadgets.Boolean
 import Clean.Utils.Tactics
 import Challenge.Specs.ECDSAP256
+import Baseline.Projected.AffineBridge
+import Baseline.Projected.P256Bridge
 
 /-!
 # Gadgets for the proof-friendly projected ECDSA circuit (plan T0.2, part b)
@@ -23,7 +25,10 @@ Checklist (gadget | Spec | soundness / completeness | alloc/rows | G-task):
 * `sel`         | out = x0 + b (x1 - x0)                   | proved / proved | 1/1 | G6
 * `mux4`        | bits boolean ⇒ out = table.select b0 b1  | proved / proved | 6/6 | G6
 * `muxConst4 i` | bits boolean ⇒ out = (constTable i).select b0 b1 | proved / proved | 1/1 | G6
-* `affAdd`, `affDouble`, `elm`, `elmTo`: not yet defined (S6)
+* `affAdd`      | OnCurve P ∧ OnCurve Q ⇒ Q.x ≠ P.x ∧ OnCurve out ∧ toPt out = toPt P + toPt Q | SCAFFOLD-SORRY / SCAFFOLD-SORRY | 4/4 | G4
+* `affDouble`   | OnCurve P ⇒ OnCurve out ∧ toPt out = 2 • toPt P | SCAFFOLD-SORRY / SCAFFOLD-SORRY | 4/4 | G5
+* `elm`         | OnCurve A ∧ OnCurve T ⇒ OnCurve out ∧ toPt out = 2 • toPt A + toPt T | SCAFFOLD-SORRY / SCAFFOLD-SORRY | 6/6 | G5
+* `elmTo`       | OnCurve A ∧ OnCurve T ⇒ OnCurve target ∧ toPt target = 2 • toPt A + toPt T | SCAFFOLD-SORRY / SCAFFOLD-SORRY | 4/6 | G5
 * `originalTable`, `ltOrder`: not yet defined (S7)
 -/
 
@@ -34,6 +39,16 @@ open Solution.Projected
 /-- P-256 curve coefficients. -/
 abbrev curveA : Fp := Challenge.Specs.ECDSAP256.params.a
 abbrev curveB : Fp := Challenge.Specs.ECDSAP256.params.b
+
+/-- The Mathlib affine curve type. -/
+abbrev W := Baseline.Projected.AffineBridge.W Challenge.Specs.ECDSAP256.params
+
+/-- On-curve predicate for `Point Fp`. -/
+def OnCurve (P : Point Fp) : Prop := P.y ^ 2 = P.x ^ 3 + curveA * P.x + curveB
+
+/-- The Mathlib group point of an on-curve `Point` (0 when not on the curve). -/
+noncomputable def toPt (P : Point Fp) : W.Point :=
+  @dite _ (OnCurve P) (Classical.propDecidable _) (fun h => .some P.x P.y (Baseline.Projected.AffineBridge.short_nonsingular _ P.x P.y h)) (fun _ => 0)
 
 /-- Selection among four points by two bits, index `b0 + 2*b1`
 (matches `Offset.mux4` and the `muxConst4` coefficient formula). -/
@@ -363,5 +378,205 @@ def muxConst4 (i : Fin 128) : FormalCircuit Fp MuxConst4Input Point where
   Spec := muxConst4_Spec i
   soundness := muxConst4_soundness i
   completeness := muxConst4_completeness i
+
+/-! ## affAdd: affine point addition (as `Offset.affAdd`) -/
+
+def affAdd_main (input : Var AffAddInput Fp) : Circuit Fp (Var Point Fp) := do
+  let dx : Expression Fp := input.Q.x - input.P.x
+  let inv ← nonzero dx
+  let l ← witnessField (.mul (.expr (input.Q.y - input.P.y)) (.expr inv))
+  assertZero (dx * l - (input.Q.y - input.P.y))
+  let x ← witnessField (.sub (.sub (.mul l l) (.expr input.P.x)) (.expr input.Q.x))
+  assertZero (l * l - input.P.x - input.Q.x - x)
+  let y ← witnessField (.sub (.mul l (.expr (input.P.x - x))) (.expr input.P.y))
+  assertZero (l * (input.P.x - x) - input.P.y - y)
+  return { x, y }
+
+@[reducible] instance affAdd_elaborated :
+    ElaboratedCircuit Fp AffAddInput Point affAdd_main := by elaborate_circuit
+
+def affAdd_Assumptions (input : AffAddInput Fp) (_ : ProverData Fp) : Prop :=
+  OnCurve input.P ∧ OnCurve input.Q
+
+def affAdd_ProverAssumptions (input : AffAddInput Fp) (_ : ProverData Fp) (_ : ProverHint Fp) : Prop :=
+  OnCurve input.P ∧ OnCurve input.Q ∧ input.Q.x ≠ input.P.x
+
+def affAdd_Spec (input : AffAddInput Fp) (out : Point Fp) (_ : ProverData Fp) : Prop :=
+  input.Q.x ≠ input.P.x ∧ OnCurve out ∧ toPt out = toPt input.P + toPt input.Q
+
+theorem affAdd_soundness :
+    GeneralFormalCircuit.Soundness Fp affAdd_main affAdd_Assumptions affAdd_Spec := by
+  circuit_proof_start [affAdd_main, affAdd_Assumptions, affAdd_Spec, nonzero, nonzero_Spec]
+  -- SCAFFOLD-SORRY: proved in G4
+  sorry
+
+theorem affAdd_completeness :
+    GeneralFormalCircuit.Completeness Fp affAdd_main affAdd_ProverAssumptions (fun _ _ _ => True) := by
+  circuit_proof_start [affAdd_main, affAdd_ProverAssumptions, nonzero]
+  -- SCAFFOLD-SORRY: proved in G4
+  sorry
+
+set_option maxHeartbeats 800000 in
+def affAdd : GeneralFormalCircuit Fp AffAddInput Point where
+  main := affAdd_main
+  elaborated := affAdd_elaborated
+  Assumptions := affAdd_Assumptions
+  ProverAssumptions := affAdd_ProverAssumptions
+  Spec := affAdd_Spec
+  soundness := affAdd_soundness
+  completeness := affAdd_completeness
+
+/-! ## affDouble: affine point doubling (as `Offset.affDouble`) -/
+
+def affDouble_main (input : Var Point Fp) : Circuit Fp (Var Point Fp) := do
+  let xx ← mulWire { a := input.x, b := input.x }
+  let l ← witnessField (.mul (.expr (3 * xx + curveA)) (.inv (.expr (2 * input.y))))
+  assertZero (2 * input.y * l - (3 * xx + curveA))
+  let x ← witnessField (.sub (.mul l l) (.expr (2 * input.x)))
+  assertZero (l * l - 2 * input.x - x)
+  let y ← witnessField (.sub (.mul l (.expr (input.x - x))) (.expr input.y))
+  assertZero (l * (input.x - x) - input.y - y)
+  return { x, y }
+
+@[reducible] instance affDouble_elaborated :
+    ElaboratedCircuit Fp Point Point affDouble_main := by elaborate_circuit
+
+def affDouble_Assumptions (input : Point Fp) (_ : ProverData Fp) : Prop :=
+  OnCurve input
+
+def affDouble_ProverAssumptions (input : Point Fp) (_ : ProverData Fp) (_ : ProverHint Fp) : Prop :=
+  OnCurve input
+
+def affDouble_Spec (input : Point Fp) (out : Point Fp) (_ : ProverData Fp) : Prop :=
+  OnCurve out ∧ toPt out = 2 • toPt input
+
+theorem affDouble_soundness :
+    GeneralFormalCircuit.Soundness Fp affDouble_main affDouble_Assumptions affDouble_Spec := by
+  circuit_proof_start [affDouble_main, affDouble_Assumptions, affDouble_Spec, mulWire, mulWire_Spec]
+  -- SCAFFOLD-SORRY: proved in G5
+  sorry
+
+theorem affDouble_completeness :
+    GeneralFormalCircuit.Completeness Fp affDouble_main affDouble_ProverAssumptions (fun _ _ _ => True) := by
+  circuit_proof_start [affDouble_main, affDouble_ProverAssumptions, mulWire]
+  -- SCAFFOLD-SORRY: proved in G5
+  sorry
+
+set_option maxHeartbeats 800000 in
+def affDouble : GeneralFormalCircuit Fp Point Point where
+  main := affDouble_main
+  elaborated := affDouble_elaborated
+  Assumptions := affDouble_Assumptions
+  ProverAssumptions := affDouble_ProverAssumptions
+  Spec := affDouble_Spec
+  soundness := affDouble_soundness
+  completeness := affDouble_completeness
+
+/-! ## elm: 2A + T (as `Offset.elm`) -/
+
+def elm_main (input : Var ElmInput Fp) : Circuit Fp (Var Point Fp) := do
+  let dx1 := input.T.x - input.A.x
+  let inv1 ← nonzero dx1
+  let l1 ← witnessField (.mul (.expr (input.T.y - input.A.y)) (.expr inv1))
+  assertZero (dx1 * l1 - (input.T.y - input.A.y))
+  let xu ← witnessField (.sub (.sub (.mul l1 l1) (.expr input.A.x)) (.expr input.T.x))
+  assertZero (l1 * l1 - input.A.x - input.T.x - xu)
+  let l2 ← witnessField (.sub (.mul (.expr (2 * input.A.y)) (.inv (.expr (input.A.x - xu)))) (.expr l1))
+  assertZero ((l1 + l2) * (input.A.x - xu) - 2 * input.A.y)
+  let x ← witnessField (.sub (.sub (.mul l2 l2) (.expr input.A.x)) (.expr xu))
+  assertZero (l2 * l2 - input.A.x - xu - x)
+  let y ← witnessField (.sub (.mul l2 (.expr (input.A.x - x))) (.expr input.A.y))
+  assertZero (l2 * (input.A.x - x) - input.A.y - y)
+  return { x, y }
+
+@[reducible] instance elm_elaborated :
+    ElaboratedCircuit Fp ElmInput Point elm_main := by elaborate_circuit
+
+def elm_Assumptions (input : ElmInput Fp) (_ : ProverData Fp) : Prop :=
+  OnCurve input.A ∧ OnCurve input.T
+
+def elm_ProverAssumptions (input : ElmInput Fp) (_ : ProverData Fp) (_ : ProverHint Fp) : Prop :=
+  OnCurve input.A ∧ OnCurve input.T ∧ input.T.x ≠ input.A.x ∧ (2 • toPt input.A + toPt input.T) ≠ 0
+
+def elm_Spec (input : ElmInput Fp) (out : Point Fp) (_ : ProverData Fp) : Prop :=
+  OnCurve out ∧ toPt out = 2 • toPt input.A + toPt input.T
+
+def elm_ProverSpec (_ : ElmInput Fp) (_ : Point Fp) (_ : ProverHint Fp) : Prop :=
+  True
+
+theorem elm_soundness :
+    GeneralFormalCircuit.Soundness Fp elm_main elm_Assumptions elm_Spec := by
+  circuit_proof_start [elm_main, elm_Assumptions, elm_Spec, nonzero, nonzero_Spec, mulWire, mulWire_Spec]
+  -- SCAFFOLD-SORRY: proved in G5
+  sorry
+
+theorem elm_completeness :
+    GeneralFormalCircuit.Completeness Fp elm_main elm_ProverAssumptions elm_ProverSpec := by
+  circuit_proof_start [elm_main, elm_ProverAssumptions, elm_ProverSpec, nonzero, mulWire]
+  -- SCAFFOLD-SORRY: proved in G5
+  sorry
+
+set_option maxHeartbeats 800000 in
+def elm : GeneralFormalCircuit Fp ElmInput Point where
+  main := elm_main
+  elaborated := elm_elaborated
+  Assumptions := elm_Assumptions
+  ProverAssumptions := elm_ProverAssumptions
+  Spec := elm_Spec
+  ProverSpec := elm_ProverSpec
+  soundness := elm_soundness
+  completeness := elm_completeness
+
+/-! ## elmTo: assertion that target = 2A + T (as `Offset.elmTo`) -/
+
+def elmTo_main (input : Var ElmToInput Fp) : Circuit Fp Unit := do
+  let dx1 := input.T.x - input.A.x
+  let inv1 ← nonzero dx1
+  let l1 ← witnessField (.mul (.expr (input.T.y - input.A.y)) (.expr inv1))
+  assertZero (dx1 * l1 - (input.T.y - input.A.y))
+  let xu ← witnessField (.sub (.sub (.mul l1 l1) (.expr input.A.x)) (.expr input.T.x))
+  assertZero (l1 * l1 - input.A.x - input.T.x - xu)
+  let l2 ← witnessField (.sub (.mul (.expr (2 * input.A.y)) (.inv (.expr (input.A.x - xu)))) (.expr l1))
+  assertZero ((l1 + l2) * (input.A.x - xu) - 2 * input.A.y)
+  assertZero (l2 * l2 - input.A.x - xu - input.target.x)
+  assertZero (l2 * (input.A.x - input.target.x) - input.A.y - input.target.y)
+
+@[reducible] instance elmTo_elaborated :
+    ElaboratedCircuit Fp ElmToInput unit elmTo_main := by elaborate_circuit
+
+def elmTo_Assumptions (input : ElmToInput Fp) (_ : ProverData Fp) : Prop :=
+  OnCurve input.A ∧ OnCurve input.T
+
+def elmTo_ProverAssumptions (input : ElmToInput Fp) (_ : ProverData Fp) (_ : ProverHint Fp) : Prop :=
+  OnCurve input.A ∧ OnCurve input.T ∧ input.T.x ≠ input.A.x ∧ OnCurve input.target ∧ toPt input.target = 2 • toPt input.A + toPt input.T
+
+def elmTo_Spec (input : ElmToInput Fp) (_ : unit Fp) (_ : ProverData Fp) : Prop :=
+  OnCurve input.target ∧ toPt input.target = 2 • toPt input.A + toPt input.T
+
+def elmTo_ProverSpec (_ : ElmToInput Fp) (_ : unit Fp) (_ : ProverHint Fp) : Prop :=
+  True
+
+theorem elmTo_soundness :
+    GeneralFormalCircuit.Soundness Fp elmTo_main elmTo_Assumptions elmTo_Spec := by
+  circuit_proof_start [elmTo_main, elmTo_Assumptions, elmTo_Spec, nonzero, nonzero_Spec]
+  -- SCAFFOLD-SORRY: proved in G5
+  sorry
+
+theorem elmTo_completeness :
+    GeneralFormalCircuit.Completeness Fp elmTo_main elmTo_ProverAssumptions elmTo_ProverSpec := by
+  circuit_proof_start [elmTo_main, elmTo_ProverAssumptions, elmTo_ProverSpec, nonzero]
+  -- SCAFFOLD-SORRY: proved in G5
+  sorry
+
+set_option maxHeartbeats 2000000 in
+def elmTo : GeneralFormalCircuit Fp ElmToInput unit where
+  main := elmTo_main
+  elaborated := elmTo_elaborated
+  Assumptions := elmTo_Assumptions
+  ProverAssumptions := elmTo_ProverAssumptions
+  Spec := elmTo_Spec
+  ProverSpec := elmTo_ProverSpec
+  soundness := elmTo_soundness
+  completeness := elmTo_completeness
 
 end Solution.Projected.Gadgets
