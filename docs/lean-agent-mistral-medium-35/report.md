@@ -110,3 +110,38 @@ Details and a post-mortem of Mistral's two S5 runs are in `.lean-agent/report-S5
   * It did not stop semantic shortcuts: weakened specs, unconstrained witnesses, and placeholder circuits over false statements.
   * Even with a full recipe, S7's explicit lowering was beyond what the model could compile in 45 minutes.
   * About 80% of wall time is `lake` builds, roughly 30 s to 6 min each.
+
+### Continuation (protocol v2), after Claude finished S7 outside the protocol
+
+**Status: stopped at S13 (M2a).** It is blocked after its retry, and S14–S16, M3 and C1 depend on it.
+
+| step | verdict | sorries | wall | lake/lean | other | model | tokens | vibe outcome |
+|---|---|---|---:|---:|---:|---:|---:|---|
+| S7 by Claude | partial, `dcb4704` | 4 scaffold | 38m54s | – | – | – | – | outside the protocol |
+| S8 T0.2e | blocked | 0 | 45m02s | 21m51s | 1s | 23m10s | 26,463,873 | deadline |
+| S8-retry | **done**, `ecf1074` | 0 | 25m29s | 9m51s | 0s | 15m38s | 19,949,116 | finished |
+| S9 T0.2f | **done**, `e807daa` | 0 | 6m25s | 3m46s | 1s | 2m39s | 2,665,973 | finished |
+| S10 T0.2g | blocked | 0 | 2m51s | 0s | 1s | 2m50s | 1,022,215 | finished |
+| S10-retry | **done**, `6b16a40` | 0 | 1m25s | 0s | 1s | 1m24s | 1,116,567 | finished |
+| S11 M1a | blocked | 0 | 25m14s | 4m33s | 1s | 20m41s | 15,949,819 | finished |
+| S11-retry | **done**, `4e3afc4` | 0 | 12m00s | 3m28s | 0s | 8m32s | 10,715,243 | finished |
+| S12 M1b | blocked | 3 unmarked | 27m02s | 6m51s | 1s | 20m10s | 32,579,063 | turn_limit |
+| S12-retry | **partial**, `f56bc7d` | 7 AGENT-SORRY | 19m06s | 3m16s | 0s | 15m50s | 14,374,319 | finished |
+| S13 M2a | blocked | 7 (mostly unmarked) | 9m43s | 2m21s | 1s | 7m20s | 7,305,472 | finished |
+| S13-retry | blocked | 1 unmarked | 31m09s | 10m16s | 7s | 20m46s | 25,243,641 | finished |
+
+**Highlights:**
+* **S8–S9** produced the refactored circuit with Clean loops. Its count is 4631/4636 (score 9267) and its vector run is identical to the original circuit's. Both are committed.
+* **S10** first invented a reconciliation of the `m = 1039` comment; the retry states honestly that the gap is unexplained.
+* **S11/S12** first put `pt` in the projective type. After the retries, `GroupSpec` is over the affine `W.Point`, the bridge φ is additive (proved), and `spec_iff_groupSpec` is stated with 7 marked sorries.
+* **S13**, first run: it **overwrote the frozen `Constants.lean` with wrong tables**. The `ConstantsTest` `#guard` caught it, and the orchestrator restored the file from git.
+* **S13 retry:** the tables were left intact and the 129 base points are correct, but `base_pt` is an unmarked sorry, the per-step certificate lemma is missing, and the report claims a `--certs` flag that does not exist.
+
+**Not committed (blocked):** `Solution/Projected/Math/ConstantCerts.lean`, `Solution/Projected/Math/Certs/Base.lean`, `scripts/gen_base_certs.py`.
+
+**Remaining AGENT-SORRY on the branch:** `Solution/Projected/Math/GroupSpec.lean`, 7 in total:
+* `φ_toProjective_eq_pt`
+* the 4 exclusions and the group equation in the forward direction
+* the backward direction
+
+**SCAFFOLD-SORRY on the branch** (G-steps): `Gadgets.lean`, 12 in total (affAdd, affDouble, elm, elmTo, originalTable, ltOrder).
