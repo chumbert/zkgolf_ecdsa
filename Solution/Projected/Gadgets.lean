@@ -6,6 +6,8 @@ import Clean.Utils.Tactics
 import Challenge.Specs.ECDSAP256
 import Baseline.Projected.AffineBridge
 import Baseline.Projected.P256Bridge
+import ECDSA.EcdsaCircuit
+import Baseline.Optimized
 
 /-!
 # Gadgets for the proof-friendly projected ECDSA circuit (plan T0.2, part b)
@@ -29,7 +31,10 @@ Checklist (gadget | Spec | soundness / completeness | alloc/rows | G-task):
 * `affDouble`   | OnCurve P ⇒ OnCurve out ∧ toPt out = 2 • toPt P | SCAFFOLD-SORRY / SCAFFOLD-SORRY | 4/4 | G5
 * `elm`         | OnCurve A ∧ OnCurve T ⇒ OnCurve out ∧ toPt out = 2 • toPt A + toPt T | SCAFFOLD-SORRY / SCAFFOLD-SORRY | 6/6 | G5
 * `elmTo`       | OnCurve A ∧ OnCurve T ⇒ OnCurve target ∧ toPt target = 2 • toPt A + toPt T | SCAFFOLD-SORRY / SCAFFOLD-SORRY | 4/6 | G5
-* `originalTable`, `ltOrder`: not yet defined (S7)
+* `pointEq`     | IsPointEquality ⟨X3, Y3, Z3⟩ px py (Longfellow addE output) | proved / proved | 6/8 | G7
+* `originalTable` | ValidPreComputationExact ⟨Q⟩ R.x R.y pre params | SCAFFOLD-SORRY / SCAFFOLD-SORRY | 29/37 | G7
+* `quotRow`     | missing = 0 → sum = 0                   | proved / proved | 1/1 | G9
+* `ltOrder`     | bits boolean ⇒ Σ bits·2^k ≤ n − 1 (ℕ)   | SCAFFOLD-SORRY / SCAFFOLD-SORRY | 34/34 | G9
 -/
 
 namespace Solution.Projected.Gadgets
@@ -578,5 +583,262 @@ def elmTo : GeneralFormalCircuit Fp ElmToInput unit where
   ProverSpec := elmTo_ProverSpec
   soundness := elmTo_soundness
   completeness := elmTo_completeness
+
+/-! ## originalTable: the Longfellow table checks (`ValidPreComputationExact`), as `Offset.originalTable`
+
+`Baseline.addE` with `Z1 = Z2 = 1` uses five products `t0 = X1 X2`, `t1 = Y1 Y2`,
+`t3p = (X1+Y1)(X2+Y2)`, `t4p = (X1+1)(X2+1)`, `t5p = (Y1+1)(Y2+1)`. When one point is the
+constant generator these products are linear (no wire); for `R + Q` each is a `mulWire`.
+Everything else is affine in the products, and the outputs are
+`X3 = t3 X3b − t5 t4b`, `Y3 = X3b Z3c + t1b t4b`, `Z3 = t5 Z3c + t3 t1b`. -/
+
+/-- The affine pieces of Longfellow's `addE` (Z1 = Z2 = 1), from its five products. -/
+structure AddEParts (F : Type) where
+  t3 : F
+  t5 : F
+  X3b : F
+  Z3c : F
+  t1b : F
+  t4b : F
+  deriving ProvableStruct
+
+def addEParts {R : Type} [Add R] [Sub R] [Mul R] [OfNat R 1] (a b : R) (t0 t1 t3p t4p t5p : R) :
+    AddEParts R :=
+  let t3 := t3p - (t0 + t1)
+  let t4 := t4p - (t0 + 1)
+  let t5 := t5p - (t1 + 1)
+  let k3b := b + b + b
+  let Z3b := k3b * 1 + a * t4
+  { t3, t5, X3b := t1 - Z3b, Z3c := t1 + Z3b,
+    t1b := t0 + t0 + t0 + a * 1, t4b := k3b * t4 + a * (t0 - a * 1) }
+
+/-- The projective sum encoded by the pieces. -/
+def AddEParts.X3 {R : Type} [CommRing R] (p : AddEParts R) : R := p.t3 * p.X3b - p.t5 * p.t4b
+def AddEParts.Y3 {R : Type} [CommRing R] (p : AddEParts R) : R := p.X3b * p.Z3c + p.t1b * p.t4b
+def AddEParts.Z3 {R : Type} [CommRing R] (p : AddEParts R) : R := p.t5 * p.Z3c + p.t3 * p.t1b
+
+structure PointEqInput (F : Type) where
+  t3 : F
+  t5 : F
+  X3b : F
+  Z3c : F
+  t1b : F
+  t4b : F
+  px : F
+  py : F
+  deriving ProvableStruct
+
+def PointEqInput.parts {F : Type} (i : PointEqInput F) : AddEParts F :=
+  ⟨i.t3, i.t5, i.X3b, i.Z3c, i.t1b, i.t4b⟩
+
+def PointEqInput.of {F : Type} (p : AddEParts F) (px py : F) : PointEqInput F :=
+  ⟨p.t3, p.t5, p.X3b, p.Z3c, p.t1b, p.t4b, px, py⟩
+
+/-- `Baseline.pointEquality` on an `addE` output: `X3 = Z3 px`, `Y3 = Z3 py` (6 wires, 8 rows). -/
+def pointEq_main (input : Var PointEqInput Fp) : Circuit Fp Unit := do
+  let p := input
+  let z1 ← mulWire { a := p.t5, b := p.Z3c }
+  let z2 ← mulWire { a := p.t3, b := p.t1b }
+  let z : Expression Fp := z1 + z2
+  let w1 ← mulWire { a := p.t5, b := p.t4b }
+  let w2 ← mulWire { a := z, b := input.px }
+  assertZero (p.t3 * p.X3b - w1 - w2)
+  let w3 ← mulWire { a := p.t1b, b := p.t4b }
+  let w4 ← mulWire { a := z, b := input.py }
+  assertZero (p.X3b * p.Z3c + w3 - w4)
+
+@[reducible] instance pointEq_elaborated :
+    ElaboratedCircuit Fp PointEqInput unit pointEq_main := by elaborate_circuit
+
+def pointEq_Spec (input : PointEqInput Fp) : Prop :=
+  IsPointEquality ⟨input.parts.X3, input.parts.Y3, input.parts.Z3⟩ input.px input.py
+
+theorem pointEq_soundness :
+    FormalAssertion.Soundness Fp pointEq_main (fun _ => True) pointEq_Spec := by
+  circuit_proof_start [pointEq_main, pointEq_Spec, mulWire, mulWire_Spec, IsPointEquality,
+    PointEqInput.parts, AddEParts.X3, AddEParts.Y3, AddEParts.Z3]
+  rcases h_input with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := h_holds
+  rw [h1, h2] at h4 h7
+  rw [h3, h4] at h5
+  rw [h6, h7] at h8
+  constructor
+  · linear_combination h5
+  · linear_combination h8
+
+theorem pointEq_completeness :
+    FormalAssertion.Completeness Fp pointEq_main (fun _ => True) pointEq_Spec := by
+  circuit_proof_start [pointEq_main, pointEq_Spec, mulWire, mulWire_Spec, IsPointEquality,
+    PointEqInput.parts, AddEParts.X3, AddEParts.Y3, AddEParts.Z3]
+  rcases h_input with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h_env
+  obtain ⟨hx, hy⟩ := h_spec
+  rw [h1, h2] at h4 h6
+  rw [h3, h4, h5, h6]
+  constructor
+  · linear_combination hx
+  · linear_combination hy
+
+def pointEq : FormalAssertion Fp PointEqInput where
+  main := pointEq_main
+  elaborated := pointEq_elaborated
+  Spec := pointEq_Spec
+  soundness := pointEq_soundness
+  completeness := pointEq_completeness
+
+/-- Generator coordinates as constants. -/
+abbrev genX : Fp := Challenge.Specs.ECDSAP256.params.gx
+abbrev genY : Fp := Challenge.Specs.ECDSAP256.params.gy
+
+/-- Pieces of `addE (X1,Y1,1) (X2,Y2,1)` when the products cost nothing (one point constant). -/
+def addEPartsLinear (X1 Y1 X2 Y2 : Expression Fp) : AddEParts (Expression Fp) :=
+  addEParts (.const curveA) (.const curveB)
+    (X1 * X2) (Y1 * Y2) ((X1 + Y1) * (X2 + Y2)) ((X1 + 1) * (X2 + 1)) ((Y1 + 1) * (Y2 + 1))
+
+def originalTable_main (input : Var OriginalTableInput Fp) : Circuit Fp Unit := do
+  let gx : Expression Fp := .const genX
+  let gy : Expression Fp := .const genY
+  let pre := input.pre
+  -- G + Q → pre0, pre1
+  pointEq (.of (addEPartsLinear gx gy input.Q.x input.Q.y) pre[0] pre[1])
+  -- R + G → pre2, pre3
+  pointEq (.of (addEPartsLinear input.R.x input.R.y gx gy) pre[2] pre[3])
+  -- R + Q → pre4, pre5 (five product wires)
+  let t0 ← mulWire { a := input.R.x, b := input.Q.x }
+  let t1 ← mulWire { a := input.R.y, b := input.Q.y }
+  let t3p ← mulWire { a := input.R.x + input.R.y, b := input.Q.x + input.Q.y }
+  let t4p ← mulWire { a := input.R.x + 1, b := input.Q.x + 1 }
+  let t5p ← mulWire { a := input.R.y + 1, b := input.Q.y + 1 }
+  pointEq (.of (addEParts (.const curveA) (.const curveB) t0 t1 t3p t4p t5p) pre[4] pre[5])
+  -- G + (pre4, pre5) → pre6, pre7
+  pointEq (.of (addEPartsLinear gx gy pre[4] pre[5]) pre[6] pre[7])
+
+@[reducible] instance originalTable_elaborated :
+    ElaboratedCircuit Fp OriginalTableInput unit originalTable_main := by elaborate_circuit
+
+/-- Frozen Spec: Longfellow's exact table relation, from the vendored definition. -/
+def originalTable_Spec (input : OriginalTableInput Fp) : Prop :=
+  ValidPreComputationExact ({ X := input.Q.x, Y := input.Q.y } : AffinePoint Fp) input.R.x input.R.y
+    input.pre.toList Challenge.Specs.ECDSAP256.params
+
+theorem originalTable_soundness :
+    FormalAssertion.Soundness Fp originalTable_main (fun _ => True) originalTable_Spec := by
+  -- SCAFFOLD-SORRY: proved in G7
+  sorry
+
+theorem originalTable_completeness :
+    FormalAssertion.Completeness Fp originalTable_main (fun _ => True) originalTable_Spec := by
+  -- SCAFFOLD-SORRY: proved in G7
+  sorry
+
+def originalTable : FormalAssertion Fp OriginalTableInput where
+  main := originalTable_main
+  elaborated := originalTable_elaborated
+  Spec := originalTable_Spec
+  soundness := originalTable_soundness
+  completeness := originalTable_completeness
+
+/-! ## ltOrder: `Σ bits·2^k ≤ n − 1`, as `Optimized.assertLtOrder` (34 zero runs, one row each) -/
+
+structure QuotRowInput (F : Type) where
+  missing : F
+  sum : F
+  deriving ProvableStruct
+
+/-- One zero run: `missing * q = sum`, honest `q = sum * missing⁻¹`. -/
+def quotRow_main (input : Var QuotRowInput Fp) : Circuit Fp Unit := do
+  let missing : Expression Fp := input.missing
+  let sum : Expression Fp := input.sum
+  let q ← witnessField (Witgen.FExpr.expr sum * (Witgen.FExpr.expr missing)⁻¹)
+  assertZero (missing * q - sum)
+
+@[reducible] instance quotRow_elaborated :
+    ElaboratedCircuit Fp QuotRowInput unit quotRow_main := by elaborate_circuit
+
+def quotRow_Spec (input : QuotRowInput Fp) (_ : unit Fp) (_ : ProverData Fp) : Prop :=
+  input.missing = 0 → input.sum = 0
+
+def quotRow_ProverAssumptions (input : QuotRowInput Fp) (_ : ProverData Fp) (_ : ProverHint Fp) :
+    Prop :=
+  input.missing = 0 → input.sum = 0
+
+theorem quotRow_soundness :
+    GeneralFormalCircuit.Soundness Fp quotRow_main (fun _ _ => True) quotRow_Spec := by
+  circuit_proof_start [quotRow_main, quotRow_Spec]
+  intro hm
+  rw [hm, zero_mul, zero_sub, neg_eq_zero] at h_holds
+  exact h_holds
+
+theorem quotRow_completeness :
+    GeneralFormalCircuit.Completeness (Output := unit) Fp quotRow_main quotRow_ProverAssumptions
+      (fun _ _ _ => True) := by
+  circuit_proof_start [quotRow_main, quotRow_ProverAssumptions]
+  rcases h_input with ⟨rfl, rfl⟩
+  rw [h_env]
+  by_cases hm : Expression.eval env.toEnvironment input_var_missing = 0
+  · rw [hm, zero_mul, zero_sub, neg_eq_zero]
+    exact h_assumptions hm
+  · field_simp
+    ring
+
+def quotRow : GeneralFormalCircuit Fp QuotRowInput unit where
+  main := quotRow_main
+  elaborated := quotRow_elaborated
+  Spec := quotRow_Spec
+  ProverAssumptions := quotRow_ProverAssumptions
+  soundness := quotRow_soundness
+  completeness := quotRow_completeness
+
+/-- The 34 zero runs `(hi, lo)` of `n − 1`, MSB first (checked against `Optimized.boundRuns`
+by the `#guard` below). -/
+def zeroRunBounds : Vector (ℕ × ℕ) 34 := #v[(223, 192), (126, 126), (121, 120), (116, 115),
+  (112, 112), (106, 106), (104, 104), (102, 102), (100, 100), (97, 97), (94, 94), (92, 91),
+  (87, 85), (83, 83), (78, 77), (72, 72), (70, 67), (65, 64), (59, 58), (54, 54), (50, 49),
+  (45, 44), (42, 42), (40, 40), (37, 34), (32, 32), (25, 23), (20, 18), (15, 14), (12, 11),
+  (9, 9), (7, 7), (5, 5), (3, 0)]
+
+/-- Bit `k` of `n − 1`. -/
+def orderBit (k : ℕ) : Bool := (Challenge.Specs.ECDSAP256.n - 1).testBit k
+
+/-- Row of zero run `(hi, lo)`: `missing` counts the absent ONE bits of `n − 1` above `hi`,
+`sum` is the bit sum of the run. -/
+def ltRow (bits : Vector (Expression Fp) 256) (r : ℕ × ℕ) : Var QuotRowInput Fp :=
+  { missing := ((List.range 256).filter (fun k => r.1 < k ∧ orderBit k)).foldl
+      (fun s k => s + ((1 : Expression Fp) - bits[k]!)) (0 : Expression Fp),
+    sum := ((List.range (r.1 - r.2 + 1)).map (fun j => r.1 - j)).foldl
+      (fun s k => s + bits[k]!) (0 : Expression Fp) }
+
+#guard zeroRunBounds.toList ==
+  (Optimized.boundRuns.filter (fun r => !r.2.2)).map (fun r => (r.1, r.2.1))
+
+def ltOrder_main (input : Var LtOrderInput Fp) : Circuit Fp Unit :=
+  Circuit.forEach (zeroRunBounds.map (ltRow input.bits)) fun r => quotRow r
+
+@[reducible] instance ltOrder_elaborated :
+    ElaboratedCircuit Fp LtOrderInput unit ltOrder_main := by elaborate_circuit
+
+def ltOrder_Assumptions (input : LtOrderInput Fp) : Prop := ∀ k : Fin 256, IsBool input.bits[k]
+
+/-- Frozen Spec: the bits encode a number at most `n − 1`. -/
+def ltOrder_Spec (input : LtOrderInput Fp) : Prop :=
+  (∑ k : Fin 256, input.bits[k].val * 2 ^ k.val) ≤ Challenge.Specs.ECDSAP256.n - 1
+
+theorem ltOrder_soundness :
+    FormalAssertion.Soundness Fp ltOrder_main ltOrder_Assumptions ltOrder_Spec := by
+  -- SCAFFOLD-SORRY: proved in G9
+  sorry
+
+theorem ltOrder_completeness :
+    FormalAssertion.Completeness Fp ltOrder_main ltOrder_Assumptions ltOrder_Spec := by
+  -- SCAFFOLD-SORRY: proved in G9
+  sorry
+
+def ltOrder : FormalAssertion Fp LtOrderInput where
+  main := ltOrder_main
+  elaborated := ltOrder_elaborated
+  Assumptions := ltOrder_Assumptions
+  Spec := ltOrder_Spec
+  soundness := ltOrder_soundness
+  completeness := ltOrder_completeness
 
 end Solution.Projected.Gadgets
