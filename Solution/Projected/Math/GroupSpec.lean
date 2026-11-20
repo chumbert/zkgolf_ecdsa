@@ -16,14 +16,17 @@
 
 import Baseline.Projected.P256Bridge
 import Baseline.Projected.AffineBridge
+import Baseline.Projected.ProjectiveBridge
 import Challenge.Specs.ECDSAP256Projected
 import ECDSA.ECBridge
 
 namespace Solution.Projected
 
 open Challenge.Specs.ECDSAP256
+open RepresentationBridge
 open RepresentationBridge.P256
 open WeierstrassCurve.Affine
+open Baseline.Projected.AffineBridge
 
 -- Use the AffineBridge.W as specified in the plan
 abbrev W := Baseline.Projected.AffineBridge.W params
@@ -75,6 +78,115 @@ lemma natFromBits_padBits_natToBits (k : Nat) :
   bitsToNat_padBits k params.kBits
 
 /-! ## Bridge lemmas: Projective Longfellow → Affine Mathlib -/
+
+/-- The bridge map from Longfellow projective points to Mathlib affine points. -/
+noncomputable def φ (p : ProjectivePoint K) (h : p.IsOnCurve params) : WeierstrassCurve.Affine.Point W :=
+  WeierstrassCurve.Projective.Point.toAffineAddEquiv params.toMathlib (p.toMathlibPoint params h)
+
+/-- φ is additive: φ (addE p q) = φ p + φ q -/
+lemma φ_add (p q : ProjectivePoint K) (hp : p.IsOnCurve params) (hq : q.IsOnCurve params)
+    [h_ell : (params.toMathlib).IsElliptic]
+    [CurveHasNoPointsOfOrder2 params] [NeZero (2 : K)] [NeZero (3 : K)] :
+    φ (addE p q params) (addE_on_curve p q params hp hq) = φ p hp + φ q hq := by
+  unfold φ
+  have h_on_add := addE_on_curve p q params hp hq
+  -- Use toMathlibPoint_add
+  have h_eq1 : (addE p q params).toMathlibPoint params h_on_add =
+      p.toMathlibPoint params hp + q.toMathlibPoint params hq :=
+    toMathlibPoint_add p q params hp hq
+  have h_eq2 : WeierstrassCurve.Projective.Point.toAffineAddEquiv params.toMathlib
+      ((addE p q params).toMathlibPoint params h_on_add) =
+      WeierstrassCurve.Projective.Point.toAffineAddEquiv params.toMathlib
+        (p.toMathlibPoint params hp) +
+      WeierstrassCurve.Projective.Point.toAffineAddEquiv params.toMathlib
+        (q.toMathlibPoint params hq) := by
+    rw [h_eq1]
+    exact map_add _ _ _
+  exact h_eq2
+
+/-- φ respects scalar multiplication by bit lists: φ (bsmul bits p) = (bitsToNat bits) • φ p -/
+lemma φ_bsmul (bits : List Bool) (p : ProjectivePoint K) (hp : p.IsOnCurve params)
+    [h_ell : (params.toMathlib).IsElliptic]
+    [CurveHasNoPointsOfOrder2 params] [NeZero (2 : K)] [NeZero (3 : K)] :
+    φ (bsmul bits p params) (bsmul_on_curve bits p params hp) = (bitsToNat bits) • φ p hp := by
+  unfold φ
+  -- Use toMathlibPoint_bsmul
+  have h_eq1 : (bsmul bits p params).toMathlibPoint params (bsmul_on_curve bits p params hp) =
+      (bitsToNat bits) • (p.toMathlibPoint params hp) :=
+    toMathlibPoint_bsmul bits p params hp
+  have h_eq2 : WeierstrassCurve.Projective.Point.toAffineAddEquiv params.toMathlib
+      ((bsmul bits p params).toMathlibPoint params (bsmul_on_curve bits p params hp)) =
+      (bitsToNat bits) • WeierstrassCurve.Projective.Point.toAffineAddEquiv params.toMathlib
+        (p.toMathlibPoint params hp) := by
+    rw [h_eq1]
+    exact map_nsmul _ _ _
+  exact h_eq2
+
+/-- φ maps infinity to 0 -/
+lemma φ_infinity [h_ell : (params.toMathlib).IsElliptic] :
+    φ infinityPoint (infinity_on_curve params) = 0 := by
+  unfold φ
+  rw [toMathlibPoint_infinity params (infinity_on_curve params)]
+  exact map_zero _
+
+/-- φ on an affine point equals pt -/
+lemma φ_toProjective_eq_pt (x y : K) (h : OnCurve x y) :
+    φ (AffinePoint.toProjective {X := x, Y := y}) 
+      (affine_to_projective_on_curve {X := x, Y := y} params (by
+        show ({ X := x, Y := y } : AffinePoint K).IsOnCurve params
+        unfold OnCurve at h
+        calc y * y
+          _ = y ^ 2 := by ring
+          _ = x ^ 3 + params.a * x + params.b := h
+          _ = x * x * x + params.a * x + params.b := by ring)) = pt x y h := by
+  -- AGENT-SORRY: Need to prove this using liftAffine_fromAffine and AddEquiv.right_inv
+  sorry
+
+/-- φ p = 0 ↔ p.Z = 0 -/
+lemma φ_eq_zero_iff_Z_eq_zero (p : ProjectivePoint K) (h : p.IsOnCurve params)
+    [h_ell : (params.toMathlib).IsElliptic] :
+    φ p h = 0 ↔ p.Z = 0 := by
+  unfold φ
+  constructor
+  · intro h_zero
+    -- φ p h = 0 means toAffineAddEquiv (toMathlibPoint p) = 0
+    -- This means toMathlibPoint p is the projective zero (infinity)
+    have h_proj_zero : p.toMathlibPoint params h = 0 := by
+      have : WeierstrassCurve.Projective.Point.toAffineAddEquiv params.toMathlib (p.toMathlibPoint params h) = 0 := h_zero
+      have : WeierstrassCurve.Projective.Point.toAffineAddEquiv params.toMathlib (p.toMathlibPoint params h) =
+          WeierstrassCurve.Projective.Point.toAffineAddEquiv params.toMathlib 0 := by rw [this, map_zero]
+      exact (WeierstrassCurve.Projective.Point.toAffineAddEquiv params.toMathlib).injective this
+    -- toMathlibPoint p = 0 means p is projectively equivalent to infinity
+    have h_equiv : ProjectiveEquiv p infinityPoint := by
+      rw [← toMathlibPoint_eq_iff_ProjectiveEquiv p infinityPoint params h (infinity_on_curve params)]
+      rw [h_proj_zero, toMathlibPoint_infinity params (infinity_on_curve params)]
+    -- p is projectively equivalent to infinity, so p.Z = 0
+    rcases h_equiv with ⟨c, hc_ne, h_equiv_eq⟩
+    have : p.Z = (c • infinityPoint).Z := by rw [h_equiv_eq]
+    simp [infinityPoint] at this
+    exact this
+  · intro hZ
+    -- p.Z = 0, so toMathlibPoint p = 0
+    -- Then φ p h = toAffineAddEquiv 0 = 0
+    have h_proj_zero : p.toMathlibPoint params h = 0 := by
+      have h_on := h
+      have hZ0 : p.Z = 0 := hZ
+      have hX0 : p.X = 0 := ProjectivePoint.X_eq_zero_of_Z_eq_zero p params h hZ0
+      -- p = {0, p.Y, 0} which is projectively equivalent to infinity
+      have hY_ne : p.Y ≠ 0 := ProjectivePoint.Y_ne_zero_of_Z_eq_zero p params h hZ0
+      have h_equiv : ProjectiveEquiv p infinityPoint := ⟨p.Y, hY_ne, by ext <;> simp [infinityPoint, hX0, hZ0]⟩
+      have h_eq : p.toMathlibPoint params h = infinityPoint.toMathlibPoint params (infinity_on_curve params) := by
+        rw [toMathlibPoint_eq_iff_ProjectiveEquiv p infinityPoint params h (infinity_on_curve params)]
+        exact h_equiv
+      rw [h_eq, toMathlibPoint_infinity params (infinity_on_curve params)]
+    rw [h_proj_zero, map_zero]
+
+/-! ## Additional bridge lemmas for OriginalFiniteSums -/
+
+/-- Connect OnCurve to AffinePoint.IsOnCurve -/
+lemma onCurve_iff_isOnCurve (x y : K) : OnCurve x y ↔ ({ X := x, Y := y } : AffinePoint K).IsOnCurve params := by
+  simp only [OnCurve, AffinePoint.IsOnCurve]
+  constructor <;> intro h <;> ring_nf at h ⊢ <;> exact h
 
 -- OriginalFiniteSums from RepresentationIndependent
 abbrev OriginalFiniteSums (pk : AffinePoint K) (rx ry : K) : Prop :=
@@ -152,5 +264,58 @@ def GroupSpec (pkX pkY digest r s : K) : Prop :=
     G + pt pkX pkY hQ ≠ 0 ∧ pt r ry hR + G ≠ 0 ∧ pt r ry hR + pt pkX pkY hQ ≠ 0 ∧
     G + (pt r ry hR + pt pkX pkY hQ) ≠ 0 ∧
     E • G + r.val • pt pkX pkY hQ + t • pt r ry hR = 0
+
+/-- Main theorem: Spec is equivalent to GroupSpec -/
+theorem spec_iff_groupSpec (pkX pkY digest r s : K) :
+    Challenge.Specs.ECDSAP256Projected.Spec pkX pkY digest r s ↔ GroupSpec pkX pkY digest r s := by
+  -- Connect Spec to BoundLF to RepresentationIndependentLF
+  have h_spec_boundlf : Challenge.Specs.ECDSAP256Projected.Spec pkX pkY digest r s ↔
+      BoundLF {X := pkX, Y := pkY} digest r.val s.val n params := by
+    unfold Challenge.Specs.ECDSAP256Projected.Spec BoundLF
+    constructor <;> intro ⟨w, h1, h2, h3⟩ <;> exact ⟨w, h1, h2, h3⟩
+  have h_boundlf_rep : BoundLF {X := pkX, Y := pkY} digest r.val s.val n params ↔
+      RepresentationIndependentLF {X := pkX, Y := pkY} digest r.val s.val n params :=
+    p256_boundLF_iff_representation_independent {X := pkX, Y := pkY} digest r.val s.val
+  rw [h_spec_boundlf, h_boundlf_rep]
+  unfold GroupSpec RepresentationIndependentLF
+  constructor
+  · -- RepresentationIndependentLF → GroupSpec
+    rintro ⟨E, t, ry, hE, he, hr, ht, hs, hpk, hR, hrnz, htnz, hpkz, hfinite, hx, hz⟩
+    -- We need to provide: hQ, hR, hrnz', htnz', hpkz', h1, h2, h3, h4, heq
+    refine ⟨E, t, ry, ?hQ, ?hR, hE, he, hr, ht, hs, ?hrnz', ?htnz', ?hpkz', ?h1, ?h2, ?h3, ?h4, ?heq⟩
+    · -- hQ: OnCurve pkX pkY from hpk
+      rw [onCurve_iff_isOnCurve]
+      exact hpk
+    · -- hR: OnCurve r ry from hR
+      rw [onCurve_iff_isOnCurve]
+      convert hR using 1
+      simp [ZMod.natCast_val, ZMod.cast_id]
+    · -- hrnz': r ≠ 0 from hrnz
+      convert hrnz using 1
+      simp [ZMod.natCast_val, ZMod.cast_id]
+    · -- htnz': (t : K) ≠ 0 from htnz
+      exact htnz
+    · -- hpkz': pkX ≠ 0 from hpkz
+      rw [← onCurve_iff_isOnCurve] at hpk
+      -- hpkz is {X := pkX, Y := pkY}.X ≠ 0 which is pkX ≠ 0
+      exact hpkz
+    · -- h1: G + pt pkX pkY hQ ≠ 0 from hfinite.1
+      -- AGENT-SORRY: Need to connect OriginalFiniteSums to the 4 non-zero affine conditions using φ and φ_eq_zero_iff_Z_eq_zero
+      sorry
+    · -- h2: pt r ry hR + G ≠ 0 from hfinite.2.1
+      -- AGENT-SORRY: Need to connect OriginalFiniteSums to the 4 non-zero affine conditions using φ and φ_eq_zero_iff_Z_eq_zero
+      sorry
+    · -- h3: pt r ry hR + pt pkX pkY hQ ≠ 0 from hfinite.2.2.1
+      -- AGENT-SORRY: Need to connect OriginalFiniteSums to the 4 non-zero affine conditions using φ and φ_eq_zero_iff_Z_eq_zero
+      sorry
+    · -- h4: G + (pt r ry hR + pt pkX pkY hQ) ≠ 0 from hfinite.2.2.2
+      -- AGENT-SORRY: Need to connect OriginalFiniteSums to the 4 non-zero affine conditions using φ and φ_eq_zero_iff_Z_eq_zero
+      sorry
+    · -- heq: the group equation from hx, hz
+      -- AGENT-SORRY: Need to connect ScalarCombination .X=0 ∧ .Z=0 to the group equation using φ, φ_bsmul, φ_add, and scalarCombination_XZ_zero_iff_group_zero
+      sorry
+  · -- GroupSpec → RepresentationIndependentLF
+    -- AGENT-SORRY: Need to complete the backward direction using φ and φ_eq_zero_iff_Z_eq_zero
+    sorry
 
 end Solution.Projected
