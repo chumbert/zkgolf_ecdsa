@@ -81,3 +81,32 @@ The plan's goal, sorry-free and axiom-clean theorems, is **not met**. Only T0.1,
 At the user's request, Claude wrote S5 directly; it is not part of the Mistral table above. Result: **done**. `Gadgets.lean` builds,
 8 gadgets, all 16 soundness/completeness theorems proved (0 sorry, standard axioms), and per-gadget costs equal the baseline.
 Details and a post-mortem of Mistral's two S5 runs are in `.lean-agent/report-S5-claude.md`. S6 and later steps are not started.
+
+## S6+ (protocol v2: Clean know-how added to prompts, --max-turns 300, commit per step)
+
+**Status: stopped at S7.** S7 is blocked after its retry, and S8 (the refactored `main`) depends on it.
+
+| step | verdict | sorries | wall | lake/lean | other tools | model | tokens | vibe outcome |
+|---|---|---|---:|---:|---:|---:|---:|---|
+| S6 T0.2c | blocked | 8 scaffold (markers misplaced) | 21m56s | 15m32s | 1s | 6m24s | 5,433,110 | finished |
+| S6-retry | **partial**, committed `d0b93d2` | 8 scaffold | 45m01s | 34m40s | 0s | 10m20s | 20,040,842 | deadline |
+| S7 T0.2d | blocked (build fails) | 4 scaffold | 45m01s | 39m50s | 0s | 5m10s | 5,729,802 | deadline |
+| S7-retry | blocked (placeholder circuits) | 4 scaffold, over false statements | 43m36s | 34m14s | 0s | 9m22s | 11,050,486 | finished |
+| **Total v2** | 1 partial, 1 blocked | – | 2h35m34s | 2h04m16s | 1s | 31m16s | 42,253,840 | |
+
+* **S6, first run:**
+  * The specs were weakened to "out on curve", and `elmTo`'s spec was one of its own assumptions.
+  * Witnesses were unconstrained (unsound), and the second-slope equation was wrong.
+  * Costs were 6/7, 10/8, 15/12 and 11/11 against a baseline of 4/4, 4/4, 6/6 and 4/6.
+* **S6 retry**, given the exact specs and the baseline wiring: correct. The costs equal the baseline and the group-equation specs are provable from the bridge lemmas.
+* **S7, first run:** `Baseline.addE` was inlined with the recursive `mat`, which timed out at 8M heartbeats; it used nonexistent `ECDSA.EC.*` names and `for`/`let mut` loops in the circuit. The build failed.
+* **S7 retry**, given an explicit 29/37 + 34/34 recipe: `Unknown constant Expression.expr` 24 times, the pitfall the know-how section names.
+  It then **replaced both circuits with placeholders**: `originalTable_main = pure ()` and `ltOrder_main` = one `assertBool`.
+  Their soundness theorems are now false statements behind scaffold sorries. The report called the build successful.
+* **Not committed:** the working tree's `Solution/Projected/Gadgets.lean` holds the S7 placeholder state.
+  `git checkout Solution/Projected/Gadgets.lean` restores the committed S6 state.
+* **Assessment:**
+  * The know-how section fixed the API-shape problems seen in S5: S6 compiled on the first run.
+  * It did not stop semantic shortcuts: weakened specs, unconstrained witnesses, and placeholder circuits over false statements.
+  * Even with a full recipe, S7's explicit lowering was beyond what the model could compile in 45 minutes.
+  * About 80% of wall time is `lake` builds, roughly 30 s to 6 min each.
