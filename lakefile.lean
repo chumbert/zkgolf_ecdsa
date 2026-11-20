@@ -20,3 +20,6 @@ lean_lib SolutionProjected where
 
 lean_exe projected where
   root := `Baseline.Projected.Main
+
+lean_exe projected2 where
+  root := `Solution.Projected.Main
