@@ -1,4 +1,6 @@
 import Baseline.Optimized
+import Baseline.OptimizationLemmas
+import Mathlib.Algebra.BigOperators.Fin
 import Challenge.Specs.ECDSAP256
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Algebra.BigOperators.Group.List.Basic
@@ -147,5 +149,214 @@ theorem sum_eq_zero_iff {run : ℕ × ℕ} (hr : run ∈ zeroRuns) (b : Fin 256 
   · intro x hx
     obtain ⟨k, _, rfl⟩ := List.mem_map.mp hx
     exact bAt_bool hb k
+
+/-! ## Step 3: the comparator rows are exactly the bound `Σ bₖ 2^k ≤ n − 1` (plan M4) -/
+
+theorem digits_lt (L : ℕ) (a : ℕ → ℕ) (ha : ∀ k, a k ≤ 1) :
+    (∑ k ∈ Finset.range L, a k * 2 ^ k) < 2 ^ L := by
+  induction L with
+  | zero => simp
+  | succ L ih =>
+    rw [Finset.sum_range_succ, pow_succ]
+    have := ha L
+    have : a L * 2 ^ L ≤ 2 ^ L := by nlinarith [Nat.one_le_two_pow (n := L)]
+    omega
+
+/-- Lexicographic characterisation of `Σ aₖ 2^k ≤ N` for 0/1 digits and `N < 2^L`. -/
+theorem digit_le (L : ℕ) (a : ℕ → ℕ) (ha : ∀ k, a k ≤ 1) : ∀ N, N < 2 ^ L →
+    ((∑ k ∈ Finset.range L, a k * 2 ^ k) ≤ N ↔
+      ∀ k < L, a k = 1 → N.testBit k = false →
+        ∃ j, k < j ∧ j < L ∧ a j = 0 ∧ N.testBit j = true) := by
+  induction L with
+  | zero => intro N _; simp
+  | succ L ih =>
+    intro N hN
+    set N' := N % 2 ^ L with hN'def
+    set t := N / 2 ^ L with htdef
+    have hpos : 0 < 2 ^ L := Nat.two_pow_pos L
+    have hN' : N' < 2 ^ L := Nat.mod_lt _ hpos
+    have ht : t ≤ 1 := by
+      have : N / 2 ^ L < 2 := by
+        rw [Nat.div_lt_iff_lt_mul hpos]; rw [pow_succ] at hN; omega
+      omega
+    have hdec : N = N' + 2 ^ L * t := (Nat.mod_add_div N (2 ^ L)).symm
+    have tbL : N.testBit L = decide (t = 1) := by
+      rw [Nat.testBit_eq_decide_div_mod_eq, ← htdef, Nat.mod_eq_of_lt (by omega : t < 2)]
+    have tblow : ∀ k < L, N.testBit k = N'.testBit k := by
+      intro k hk; rw [hN'def, Nat.testBit_mod_two_pow]; simp [hk]
+    have hA := digits_lt L a ha
+    have ihN := ih N' hN'
+    have haL := ha L
+    rw [Finset.sum_range_succ]
+    -- RHS for L, stated with N's bits
+    have rhsL : (∀ k < L, a k = 1 → N'.testBit k = false →
+        ∃ j, k < j ∧ j < L ∧ a j = 0 ∧ N'.testBit j = true) ↔
+        (∀ k < L, a k = 1 → N.testBit k = false →
+        ∃ j, k < j ∧ j < L ∧ a j = 0 ∧ N.testBit j = true) := by
+      constructor
+      · intro h k hk h1 h2
+        obtain ⟨j, hj1, hj2, hj3, hj4⟩ := h k hk h1 (by rw [← tblow k hk]; exact h2)
+        exact ⟨j, hj1, hj2, hj3, by rw [tblow j hj2]; exact hj4⟩
+      · intro h k hk h1 h2
+        obtain ⟨j, hj1, hj2, hj3, hj4⟩ := h k hk h1 (by rw [tblow k hk]; exact h2)
+        exact ⟨j, hj1, hj2, hj3, by rw [← tblow j hj2]; exact hj4⟩
+    rw [rhsL] at ihN
+    rcases Nat.le_one_iff_eq_zero_or_eq_one.mp haL with ha0 | ha1 <;>
+      rcases Nat.le_one_iff_eq_zero_or_eq_one.mp ht with ht0 | ht1
+    · -- a_L = 0, t = 0
+      rw [ha0, zero_mul, add_zero]
+      rw [ht0, mul_zero, add_zero] at hdec
+      rw [ht0] at tbL
+      constructor
+      · intro hle k hk h1 h2
+        rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hk' | rfl
+        · obtain ⟨j, hj⟩ := (ihN.mp (hdec ▸ hle)) k hk' h1 h2
+          exact ⟨j, hj.1, by omega, hj.2.2⟩
+        · omega
+      · intro h
+        rw [hdec]
+        refine ihN.mpr fun k hk h1 h2 => ?_
+        obtain ⟨j, hj1, hj2, hj3, hj4⟩ := h k (by omega) h1 h2
+        rcases Nat.lt_succ_iff_lt_or_eq.mp hj2 with hj2' | rfl
+        · exact ⟨j, hj1, hj2', hj3, hj4⟩
+        · simp [tbL] at hj4
+    · -- a_L = 0, t = 1
+      rw [ha0, zero_mul, add_zero]
+      rw [ht1] at tbL
+      constructor
+      · intro _ k hk h1 _
+        rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hk' | rfl
+        · exact ⟨L, hk', by omega, ha0, by simp [tbL]⟩
+        · omega
+      · intro _
+        rw [ht1] at hdec; omega
+    · -- a_L = 1, t = 0
+      rw [ha1, one_mul]
+      rw [ht0, mul_zero, add_zero] at hdec
+      rw [ht0] at tbL
+      constructor
+      · intro hle; omega
+      · intro h
+        obtain ⟨j, hj1, hj2, _, _⟩ := h L (by omega) ha1 (by simp [tbL])
+        omega
+    · -- a_L = 1, t = 1
+      rw [ha1, one_mul]
+      rw [ht1, mul_one] at hdec
+      rw [ht1] at tbL
+      constructor
+      · intro hle k hk h1 h2
+        rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hk' | rfl
+        · obtain ⟨j, hj⟩ := (ihN.mp (by omega)) k hk' h1 h2
+          exact ⟨j, hj.1, by omega, hj.2.2⟩
+        · simp [tbL] at h2
+      · intro h
+        have : (∑ k ∈ Finset.range L, a k * 2 ^ k) ≤ N' := ihN.mpr fun k hk h1 h2 => by
+          obtain ⟨j, hj1, hj2, hj3, hj4⟩ := h k (by omega) h1 h2
+          rcases Nat.lt_succ_iff_lt_or_eq.mp hj2 with hj2' | rfl
+          · exact ⟨j, hj1, hj2', hj3, hj4⟩
+          · rw [ha1] at hj3; exact absurd hj3 (by norm_num)
+        omega
+
+
+theorem nm1_lt : n - 1 < 2 ^ 256 := by decide +kernel
+
+theorem zeroRuns_bounds : ∀ r ∈ zeroRuns, r.2 ≤ r.1 ∧ r.1 < 256 := by decide +kernel
+
+theorem runPositions_zero : ∀ r ∈ zeroRuns, ∀ k ∈ runPositions r, nm1Bit k = false := by
+  decide +kernel
+
+theorem zero_in_run : ∀ k < 256, nm1Bit k = false → ∃ r ∈ zeroRuns, k ∈ runPositions r := by
+  decide +kernel
+
+theorem mem_runPositions {r : ℕ × ℕ} (h : r.2 ≤ r.1) (k : ℕ) :
+    k ∈ runPositions r ↔ r.2 ≤ k ∧ k ≤ r.1 := by
+  simp only [runPositions, List.mem_map, List.mem_range]
+  constructor
+  · rintro ⟨j, hj, rfl⟩; omega
+  · rintro ⟨h1, h2⟩; exact ⟨r.1 - k, by omega, by omega⟩
+
+theorem mem_onesAbove (hi j : ℕ) : j ∈ onesAbove hi ↔ j < 256 ∧ hi < j ∧ nm1Bit j = true := by
+  simp [onesAbove, List.mem_filter, and_assoc]
+
+theorem bAt_val_eq_one {b : Fin 256 → K} (hb : ∀ k, b k = 0 ∨ b k = 1) (k : ℕ) :
+    (bAt b k).val = 1 ↔ bAt b k = 1 := by
+  rcases bAt_bool hb k with h | h <;> simp [h, ZMod.val_one]
+
+theorem bAt_val_eq_zero (b : Fin 256 → K) (k : ℕ) : (bAt b k).val = 0 ↔ bAt b k = 0 :=
+  ZMod.val_eq_zero _
+
+/-- The statement's sum over `Fin 256` as a sum over `range 256`. -/
+theorem sum_fin_eq_range (b : Fin 256 → K) :
+    (∑ k : Fin 256, (b k).val * 2 ^ k.val) = ∑ k ∈ Finset.range 256, (bAt b k).val * 2 ^ k := by
+  rw [← Fin.sum_univ_eq_sum_range (fun k => (bAt b k).val * 2 ^ k) 256]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  simp [bAt, k.isLt]
+
+/-- The rows hold iff the lexicographic condition of `digit_le` holds for the bits of `b` and `n − 1`. -/
+theorem rows_iff_lex (b : Fin 256 → K) (hb : ∀ k, b k = 0 ∨ b k = 1) :
+    (∀ run ∈ zeroRuns, missing run b = 0 → sum run b = 0) ↔
+      ∀ k < 256, (bAt b k).val = 1 → (n - 1).testBit k = false →
+        ∃ j, k < j ∧ j < 256 ∧ (bAt b j).val = 0 ∧ (n - 1).testBit j = true := by
+  constructor
+  · intro h k hk hv htb
+    obtain ⟨r, hr, hkr⟩ := zero_in_run k hk htb
+    have hsum : sum r b ≠ 0 := by
+      rw [Ne, sum_eq_zero_iff hr b hb]
+      intro hall
+      have := hall k hkr
+      rw [(bAt_val_eq_one hb k).mp hv] at this
+      exact one_ne_zero this
+    have hmiss : missing r b ≠ 0 := fun hm => hsum (h r hr hm)
+    rw [Ne, missing_eq_zero_iff r b hb] at hmiss
+    push_neg at hmiss
+    obtain ⟨j, hj, hj1⟩ := hmiss
+    obtain ⟨hj256, hrj, hjbit⟩ := (mem_onesAbove _ _).mp hj
+    have hkle := ((mem_runPositions (zeroRuns_bounds r hr).1 k).mp hkr).2
+    refine ⟨j, by omega, hj256, ?_, hjbit⟩
+    rcases bAt_bool hb j with h0 | h1
+    · rw [h0, ZMod.val_zero]
+    · exact absurd h1 hj1
+  · intro h r hr hm
+    rw [sum_eq_zero_iff hr b hb]
+    intro k hkr
+    rcases bAt_bool hb k with h0 | h1
+    · exact h0
+    · exfalso
+      have hbounds := zeroRuns_bounds r hr
+      have hkr' := (mem_runPositions hbounds.1 k).mp hkr
+      obtain ⟨j, hkj, hj256, hj0, hjbit⟩ :=
+        h k (by omega) ((bAt_val_eq_one hb k).mpr h1) (runPositions_zero r hr k hkr)
+      have hjr : r.1 < j := by
+        by_contra hle
+        have hjin : j ∈ runPositions r := (mem_runPositions hbounds.1 j).mpr ⟨by omega, by omega⟩
+        have hz : (n - 1).testBit j = false := runPositions_zero r hr j hjin
+        rw [hz] at hjbit
+        exact absurd hjbit (by decide)
+      have hjones : j ∈ onesAbove r.1 := (mem_onesAbove _ _).mpr ⟨hj256, hjr, hjbit⟩
+      have := (missing_eq_zero_iff r b hb).mp hm j hjones
+      rw [(bAt_val_eq_zero b j).mp hj0] at this
+      exact zero_ne_one this
+
+/-- Plan M4: the comparator constraints are equivalent to the numeric bound. -/
+theorem ltOrder_iff (b : Fin 256 → K) (hb : ∀ k, b k = 0 ∨ b k = 1) :
+    (∀ run ∈ zeroRuns, ∃ q, missing run b * q = sum run b) ↔
+    (∑ k : Fin 256, (b k).val * 2 ^ k.val) ≤ n - 1 := by
+  have rows : (∀ run ∈ zeroRuns, ∃ q, missing run b * q = sum run b) ↔
+      ∀ run ∈ zeroRuns, missing run b = 0 → sum run b = 0 :=
+    forall₂_congr fun run _ => Optimized.quotient_gate (missing run b) (sum run b)
+  rw [rows, rows_iff_lex b hb, sum_fin_eq_range,
+    digit_le 256 (fun k => (bAt b k).val) (fun k => val_le_one_of_bool (bAt_bool hb k)) (n - 1) nm1_lt]
+
+/-- Plan M4 (completeness form): under the bound, the honest quotient `sum · missing⁻¹` satisfies every row. -/
+theorem ltOrder_complete (b : Fin 256 → K) (hb : ∀ k, b k = 0 ∨ b k = 1)
+    (hbound : (∑ k : Fin 256, (b k).val * 2 ^ k.val) ≤ n - 1) :
+    ∀ run ∈ zeroRuns, missing run b * (sum run b * (missing run b)⁻¹) = sum run b := by
+  have rows := (rows_iff_lex b hb).mpr
+    ((digit_le 256 (fun k => (bAt b k).val) (fun k => val_le_one_of_bool (bAt_bool hb k)) (n - 1)
+      nm1_lt).mp (by rw [← sum_fin_eq_range]; exact hbound))
+  intro run hr
+  by_cases hm : missing run b = 0
+  · rw [hm, rows run hr hm]; simp
+  · field_simp
 
 end Solution.Projected
