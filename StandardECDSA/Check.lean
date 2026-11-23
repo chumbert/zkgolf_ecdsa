@@ -182,6 +182,13 @@ def comparatorReport : IO UInt32 := do
 Lean.  Each assertion is decomposed into `A * B - C` with `A`, `B`, `C` sparse
 affine forms (`StandardECDSA.Export`); the exporter refuses to write a row it
 cannot decompose.
+
+Files written: `rows.txt` (one `A;B;C` row per line), `witness.txt` (one decimal
+per wire), `meta.txt` (counts), plus `header.txt` (format `formalspartan-r1cs-v1`
+with modulus, sizes, input names and the public wire list `0,1`) and
+`public.txt` (the values of the public wires, one per line, in `public=` order).
+Before writing, every exported row is re-evaluated on the witness with
+`LF.eval` and the export fails if any row does not hold.
 -/
 
 /-- Export the matrices and a satisfying witness. -/
@@ -191,9 +198,11 @@ def exportMatrices (dir : System.FilePath) (ops : List (FlatOperation Fp))
   let wires := FlatOperation.witgen (hintProvider seed) ops init
   let mut rows : Array String := #[]
   let mut bad := 0
+  let mut rowList : List Row := []
   match exportRows ops with
-  | some rowList =>
-      for r in rowList do
+  | some rl =>
+      rowList := rl
+      for r in rl do
         rows := rows.push s!"{renderLF r.1};{renderLF r.2.1};{renderLF r.2.2}"
   | none =>
       -- diagnostic pass: report every undecomposable assertion
@@ -206,10 +215,30 @@ def exportMatrices (dir : System.FilePath) (ops : List (FlatOperation Fp))
                 bad := bad + 1
                 IO.println s!"export: undecomposable row {rows.size + bad}: {repr e}"
         | _ => pure ()
+  -- runtime cross-check: every exported row must hold on the witness
+  let mut unsat := 0
+  for r in rowList do
+    if LF.eval wires r.1 * LF.eval wires r.2.1 != LF.eval wires r.2.2 then
+      unsat := unsat + 1
+      IO.println s!"export: row {unsat - 1} does not hold on the witness"
+  if unsat > 0 then
+    IO.println s!"export: {unsat} exported rows failed the runtime cross-check"
+    return 1
+  let witnessLines := wires.toList.map fun v => toString v.val
   IO.FS.createDirAll dir
   IO.FS.writeFile (dir / "rows.txt") (String.intercalate "\n" rows.toList ++ "\n")
-  IO.FS.writeFile (dir / "witness.txt")
-    (String.intercalate "\n" (wires.toList.map fun v => toString v.val) ++ "\n")
+  IO.FS.writeFile (dir / "witness.txt") (String.intercalate "\n" witnessLines ++ "\n")
+  IO.FS.writeFile (dir / "header.txt")
+    (String.intercalate "\n" [
+      "format=formalspartan-r1cs-v1",
+      s!"modulus={Challenge.Specs.ECDSAP256.p}",
+      s!"num_wires={wires.size}",
+      s!"num_rows={rows.size}",
+      "num_inputs=6",
+      "input_names=pkX,pkY,digestLo,digestHi,r,s",
+      "public=0,1"
+    ] ++ "\n")
+  IO.FS.writeFile (dir / "public.txt") (String.intercalate "\n" (witnessLines.take 2) ++ "\n")
   IO.FS.writeFile (dir / "meta.txt")
     (s!"inputs=6\nallocations={count.allocations}\nrows={count.constraints}\n" ++
      s!"exported_rows={rows.size}\nundecomposable={bad}\n" ++
