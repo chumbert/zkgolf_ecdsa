@@ -11,7 +11,10 @@ which contains
                     is a sparse affine form `i:c,j:c,...|k` (variable index and
                     coefficient pairs, then the constant term);
   * `witness.txt` — the full wire assignment, one field element per line;
-  * `meta.txt`    — input count, allocation/row counts and the six input values.
+  * `meta.txt`    — input count, allocation/row counts and the six input values;
+  * `header.txt`  — optional, format `formalspartan-r1cs-v1`: modulus, wire/row
+                    counts, input names and the public wire list;
+  * `public.txt`  — optional, the values of the public wires, one per line.
 
 and checks, without trusting Lean:
 
@@ -146,6 +149,77 @@ def main(argv):
     else:
         print(f'matrices: every one of the {len(z) - INPUT_COUNT} auxiliary wires '
               f'is constrained by at least one row')
+
+    # 5. header.txt / public.txt, when present (format formalspartan-r1cs-v1)
+    header_path = directory / 'header.txt'
+    public_path = directory / 'public.txt'
+    if header_path.exists() or public_path.exists():
+        if not (header_path.exists() and public_path.exists()):
+            failures += 1
+            print('FAIL: header.txt and public.txt must both exist or both be absent',
+                  file=sys.stderr)
+        else:
+            header = dict(
+                line.split('=', 1)
+                for line in header_path.read_text().splitlines()
+                if '=' in line
+            )
+            if header.get('format') != 'formalspartan-r1cs-v1':
+                failures += 1
+                print(f"FAIL: header format is {header.get('format')!r}, "
+                      "expected 'formalspartan-r1cs-v1'", file=sys.stderr)
+            if 'modulus' not in header or int(header['modulus']) != P:
+                failures += 1
+                print(f"FAIL: header modulus {header.get('modulus')} != P", file=sys.stderr)
+            num_wires = int(header.get('num_wires', -1))
+            num_rows = int(header.get('num_rows', -1))
+            if num_wires != len(z):
+                failures += 1
+                print(f'FAIL: header num_wires={num_wires} but witness.txt has '
+                      f'{len(z)} lines', file=sys.stderr)
+            if num_rows != len(raw_rows):
+                failures += 1
+                print(f'FAIL: header num_rows={num_rows} but rows.txt has '
+                      f'{len(raw_rows)} lines', file=sys.stderr)
+            # every row index must be < num_wires
+            bad_index = None
+            for line in raw_rows:
+                for part in line.split(';'):
+                    coeffs = part.split('|')[0]
+                    if coeffs:
+                        for term in coeffs.split(','):
+                            index = int(term.split(':')[0])
+                            if index >= num_wires:
+                                bad_index = index
+                                break
+                        if bad_index is not None:
+                            break
+                if bad_index is not None:
+                    break
+            if bad_index is not None:
+                failures += 1
+                print(f'FAIL: a row references wire {bad_index} >= num_wires={num_wires}',
+                      file=sys.stderr)
+            # public.txt[k] == witness[public[k]] for each k in public=
+            public_wires = [int(v) for v in header.get('public', '').split(',') if v != '']
+            public_values = [int(line) for line in public_path.read_text().splitlines() if line]
+            if len(public_values) != len(public_wires):
+                failures += 1
+                print(f'FAIL: public.txt has {len(public_values)} lines but header '
+                      f'public= lists {len(public_wires)} wires', file=sys.stderr)
+            else:
+                mismatch = None
+                for k, wire in enumerate(public_wires):
+                    if wire >= len(z) or public_values[k] != z[wire]:
+                        mismatch = (k, wire, public_values[k])
+                        break
+                if mismatch is not None:
+                    k, wire, value = mismatch
+                    failures += 1
+                    print(f'FAIL: public.txt[{k}]={value} != witness[{wire}]', file=sys.stderr)
+                else:
+                    print(f'matrices: header.txt consistent; public.txt matches witness '
+                          f'at public wires {public_wires}')
 
     if failures:
         print(f'FAIL: {failures} matrix check(s) failed', file=sys.stderr)
