@@ -3,6 +3,13 @@ import Solution.Projected.Math.GroupSpec
 import Solution.Projected.Math.Certs.Base
 import Solution.Projected.Math.Certs.Table
 import Solution.Projected.Math.Certs.Shift
+import Solution.Projected.Math.Certs.Small0
+import Solution.Projected.Math.Certs.Small1
+import Solution.Projected.Math.Certs.Small2
+import Solution.Projected.Math.Certs.Small3
+import Solution.Projected.Math.Certs.Small4
+import Solution.Projected.Math.Certs.Small5
+import Solution.Projected.Math.Certs.Small6
 import Baseline.Projected.Algebra
 import Baseline.Projected.AffineBridge
 import Baseline.Projected.P256Bridge
@@ -133,8 +140,30 @@ def stepOK (i : ℕ) : Bool :=
 
 def chainOK : Bool := (List.range 128).all stepOK
 
-/-- Kernel-checked: all 128 steps (256 doublings) of the base chain. -/
-theorem chain_ok : chainOK = true := by decide +kernel
+-- kernel-checked in chunks (keeps the kernel's peak memory low)
+theorem chain_ok0 : (List.range' 0 16).all stepOK = true := by decide +kernel
+theorem chain_ok1 : (List.range' 16 16).all stepOK = true := by decide +kernel
+theorem chain_ok2 : (List.range' 32 16).all stepOK = true := by decide +kernel
+theorem chain_ok3 : (List.range' 48 16).all stepOK = true := by decide +kernel
+theorem chain_ok4 : (List.range' 64 16).all stepOK = true := by decide +kernel
+theorem chain_ok5 : (List.range' 80 16).all stepOK = true := by decide +kernel
+theorem chain_ok6 : (List.range' 96 16).all stepOK = true := by decide +kernel
+theorem chain_ok7 : (List.range' 112 16).all stepOK = true := by decide +kernel
+
+theorem stepOK_all (i : ℕ) (hi : i < 128) : stepOK i = true := by
+  have hc : ∀ c, c < 8 → (List.range' (16 * c) (min 16 (128 - 16 * c))).all stepOK = true := by
+    intro c hc
+    interval_cases c
+    · exact chain_ok0
+    · exact chain_ok1
+    · exact chain_ok2
+    · exact chain_ok3
+    · exact chain_ok4
+    · exact chain_ok5
+    · exact chain_ok6
+    · exact chain_ok7
+  exact List.all_eq_true.mp (hc (i / 16) (by omega)) i
+    (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
 
 /-- The chain starts at the generator. -/
 theorem base_start : (bx 0 : K) = params.gx ∧ (by_ 0 : K) = params.gy := by
@@ -161,7 +190,7 @@ theorem base_chain : ∀ i : ℕ, i ≤ 128 →
     intro hi
     obtain ⟨hB, eB⟩ := ih (by omega)
     have hstep : stepOK i = true :=
-      List.all_eq_true.mp chain_ok i (List.mem_range.mpr (by omega))
+      stepOK_all i (by omega)
     simp only [stepOK, Bool.and_eq_true] at hstep
     obtain ⟨d1, d2⟩ := hstep
     obtain ⟨a1, a2, a3⟩ := dblOK_sound d1
@@ -191,20 +220,102 @@ def windowOK (i : ℕ) : Bool :=
 
 def tableOK : Bool := (List.range 128).all windowOK
 
-/-- Kernel-checked: the 128 windows (384 certified additions). -/
-theorem table_ok : tableOK = true := by decide +kernel
+/-- Kernel-checked in 16 chunks of 8 windows (384 certified additions); chunking keeps the
+kernel's peak memory low. -/
+theorem table_ok0 : (List.range' 0 8).all windowOK = true := by decide +kernel
+theorem table_ok1 : (List.range' 8 8).all windowOK = true := by decide +kernel
+theorem table_ok2 : (List.range' 16 8).all windowOK = true := by decide +kernel
+theorem table_ok3 : (List.range' 24 8).all windowOK = true := by decide +kernel
+theorem table_ok4 : (List.range' 32 8).all windowOK = true := by decide +kernel
+theorem table_ok5 : (List.range' 40 8).all windowOK = true := by decide +kernel
+theorem table_ok6 : (List.range' 48 8).all windowOK = true := by decide +kernel
+theorem table_ok7 : (List.range' 56 8).all windowOK = true := by decide +kernel
+theorem table_ok8 : (List.range' 64 8).all windowOK = true := by decide +kernel
+theorem table_ok9 : (List.range' 72 8).all windowOK = true := by decide +kernel
+theorem table_ok10 : (List.range' 80 8).all windowOK = true := by decide +kernel
+theorem table_ok11 : (List.range' 88 8).all windowOK = true := by decide +kernel
+theorem table_ok12 : (List.range' 96 8).all windowOK = true := by decide +kernel
+theorem table_ok13 : (List.range' 104 8).all windowOK = true := by decide +kernel
+theorem table_ok14 : (List.range' 112 8).all windowOK = true := by decide +kernel
+theorem table_ok15 : (List.range' 120 8).all windowOK = true := by decide +kernel
 
-/-- The certificate literals are the constants used by the circuit (`Constants.lean`). -/
-def tableLitOK : Bool :=
-  (List.finRange 128).all fun i => (List.finRange 4).all fun d =>
-    (tableX i d).val == tx (4 * i.val + d.val) && (tableY i d).val == ty (4 * i.val + d.val)
+theorem windowOK_all (i : ℕ) (hi : i < 128) : windowOK i = true := by
+  have hc : ∀ c, c < 16 → (List.range' (8 * c) 8).all windowOK = true := by
+    intro c hc
+    interval_cases c
+    · exact table_ok0
+    · exact table_ok1
+    · exact table_ok2
+    · exact table_ok3
+    · exact table_ok4
+    · exact table_ok5
+    · exact table_ok6
+    · exact table_ok7
+    · exact table_ok8
+    · exact table_ok9
+    · exact table_ok10
+    · exact table_ok11
+    · exact table_ok12
+    · exact table_ok13
+    · exact table_ok14
+    · exact table_ok15
+  have := List.all_eq_true.mp (hc (i / 8) (by omega)) i
+    (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
+  exact this
 
-theorem table_lit_ok : tableLitOK = true := by decide +kernel
+/-- The certificate literals are the constants used by the circuit (`Constants.lean`), window `i`. -/
+def litOK (i : ℕ) : Bool :=
+  if h : i < 128 then
+    (List.finRange 4).all fun d =>
+      (tableX ⟨i, h⟩ d).val == tx (4 * i + d.val) && (tableY ⟨i, h⟩ d).val == ty (4 * i + d.val)
+  else true
+
+-- kernel-checked in chunks (keeps the kernel's peak memory low)
+theorem table_lit_ok0 : (List.range' 0 8).all litOK = true := by decide +kernel
+theorem table_lit_ok1 : (List.range' 8 8).all litOK = true := by decide +kernel
+theorem table_lit_ok2 : (List.range' 16 8).all litOK = true := by decide +kernel
+theorem table_lit_ok3 : (List.range' 24 8).all litOK = true := by decide +kernel
+theorem table_lit_ok4 : (List.range' 32 8).all litOK = true := by decide +kernel
+theorem table_lit_ok5 : (List.range' 40 8).all litOK = true := by decide +kernel
+theorem table_lit_ok6 : (List.range' 48 8).all litOK = true := by decide +kernel
+theorem table_lit_ok7 : (List.range' 56 8).all litOK = true := by decide +kernel
+theorem table_lit_ok8 : (List.range' 64 8).all litOK = true := by decide +kernel
+theorem table_lit_ok9 : (List.range' 72 8).all litOK = true := by decide +kernel
+theorem table_lit_ok10 : (List.range' 80 8).all litOK = true := by decide +kernel
+theorem table_lit_ok11 : (List.range' 88 8).all litOK = true := by decide +kernel
+theorem table_lit_ok12 : (List.range' 96 8).all litOK = true := by decide +kernel
+theorem table_lit_ok13 : (List.range' 104 8).all litOK = true := by decide +kernel
+theorem table_lit_ok14 : (List.range' 112 8).all litOK = true := by decide +kernel
+theorem table_lit_ok15 : (List.range' 120 8).all litOK = true := by decide +kernel
+
+theorem litOK_all (i : ℕ) (hi : i < 128) : litOK i = true := by
+  have hc : ∀ c, c < 16 → (List.range' (8 * c) 8).all litOK = true := by
+    intro c hc
+    interval_cases c
+    · exact table_lit_ok0
+    · exact table_lit_ok1
+    · exact table_lit_ok2
+    · exact table_lit_ok3
+    · exact table_lit_ok4
+    · exact table_lit_ok5
+    · exact table_lit_ok6
+    · exact table_lit_ok7
+    · exact table_lit_ok8
+    · exact table_lit_ok9
+    · exact table_lit_ok10
+    · exact table_lit_ok11
+    · exact table_lit_ok12
+    · exact table_lit_ok13
+    · exact table_lit_ok14
+    · exact table_lit_ok15
+  exact List.all_eq_true.mp (hc (i / 8) (by omega)) i
+    (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
 
 theorem table_lit (i : Fin 128) (d : Fin 4) :
     tableX i d = (tx (4 * i.val + d.val) : K) ∧ tableY i d = (ty (4 * i.val + d.val) : K) := by
-  have h := List.all_eq_true.mp (List.all_eq_true.mp table_lit_ok i (List.mem_finRange i)) d
-    (List.mem_finRange d)
+  have hl := litOK_all i.val i.isLt
+  simp only [litOK, dif_pos i.isLt] at hl
+  have h := List.all_eq_true.mp hl d (List.mem_finRange d)
   simp only [Bool.and_eq_true, beq_iff_eq] at h
   constructor
   · rw [← h.1, ZMod.natCast_zmod_val]
@@ -213,7 +324,7 @@ theorem table_lit (i : Fin 128) (d : Fin 4) :
 theorem table_chain (i : ℕ) (hi : i < 128) : ∀ d : ℕ, d < 4 →
     ∃ h : OnCurve (tx (4 * i + d) : K) (ty (4 * i + d) : K),
       pt (tx (4 * i + d)) (ty (4 * i + d)) h = ((4 + d) * 4 ^ i) • G := by
-  have hw : windowOK i = true := List.all_eq_true.mp table_ok i (List.mem_range.mpr hi)
+  have hw : windowOK i = true := windowOK_all i hi
   simp only [windowOK, Bool.and_eq_true, beq_iff_eq] at hw
   obtain ⟨⟨hx0, hy0⟩, hadd⟩ := hw
   obtain ⟨hB, eB⟩ := base_chain i (by omega)
@@ -259,8 +370,30 @@ def shiftStepOK (k : ℕ) : Bool :=
 
 def shiftChainOK : Bool := (List.range 127).all shiftStepOK
 
-/-- Kernel-checked: all 127 addition steps of the shift chain. -/
-theorem shift_chain_ok : shiftChainOK = true := by decide +kernel
+-- kernel-checked in chunks (keeps the kernel's peak memory low)
+theorem shift_chain_ok0 : (List.range' 0 16).all shiftStepOK = true := by decide +kernel
+theorem shift_chain_ok1 : (List.range' 16 16).all shiftStepOK = true := by decide +kernel
+theorem shift_chain_ok2 : (List.range' 32 16).all shiftStepOK = true := by decide +kernel
+theorem shift_chain_ok3 : (List.range' 48 16).all shiftStepOK = true := by decide +kernel
+theorem shift_chain_ok4 : (List.range' 64 16).all shiftStepOK = true := by decide +kernel
+theorem shift_chain_ok5 : (List.range' 80 16).all shiftStepOK = true := by decide +kernel
+theorem shift_chain_ok6 : (List.range' 96 16).all shiftStepOK = true := by decide +kernel
+theorem shift_chain_ok7 : (List.range' 112 15).all shiftStepOK = true := by decide +kernel
+
+theorem shiftStepOK_all (i : ℕ) (hi : i < 127) : shiftStepOK i = true := by
+  have hc : ∀ c, c < 8 → (List.range' (16 * c) (min 16 (127 - 16 * c))).all shiftStepOK = true := by
+    intro c hc
+    interval_cases c
+    · exact shift_chain_ok0
+    · exact shift_chain_ok1
+    · exact shift_chain_ok2
+    · exact shift_chain_ok3
+    · exact shift_chain_ok4
+    · exact shift_chain_ok5
+    · exact shift_chain_ok6
+    · exact shift_chain_ok7
+  exact List.all_eq_true.mp (hc (i / 16) (by omega)) i
+    (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
 
 /-- The first prefix sum is B_1 = 4^1 • G. -/
 theorem prefix_start : (psx 0 : K) = (bx 1 : K) ∧ (psy 0 : K) = (by_ 1 : K) := by
@@ -296,7 +429,7 @@ theorem shift_chain : ∀ k : ℕ, k < 128 →
   | succ k ih =>
     intro hk
     have hstep : shiftStepOK k = true :=
-      List.all_eq_true.mp shift_chain_ok k (List.mem_range.mpr (by omega))
+      shiftStepOK_all k (by omega)
     obtain ⟨c1, c2, c3, c4⟩ := addOK_sound hstep
     obtain ⟨hP, eP⟩ := ih (by omega)
     obtain ⟨hB, eB⟩ := base_chain (k + 2) (by omega)
@@ -314,5 +447,143 @@ theorem shift_pt : ∃ h, pt shiftX shiftY h = (4 * ((4 ^ 128 - 1) / 3)) • G :
   refine ⟨h', ?_⟩
   rw [← sumPow4_128, ← e]
   exact (pt_congr hx hy h h').symm
+
+/-! ## Small multiples are nonzero (plan M2, part d)
+
+`P_2 = 2G` is one certified doubling; `P_{k+1} = P_k + G` for `k = 2..4198` are 4197 certified additions,
+stored as seven `List`s of `(slope, inverse, x', y')` steps (`Certs/Small*.lean`) and checked chunk by chunk.
+Every certified point is an affine point, hence nonzero, so `m • G ≠ 0` for `1 ≤ m ≤ 4199`. -/
+
+/-- The offset-candidate count fixed for M3 (plan: bound `4 * N_H = 4200`). -/
+def N_H : ℕ := 1050
+
+/-- Generator coordinates as Nat literals. -/
+def gxN : ℕ := 48439561293906451759052585252797914202762949526041747995844080717082404635286
+def gyN : ℕ := 36134250956749795798585127919587881956611106672985015071877198253568414405109
+
+theorem gN_eq : (gxN : K) = params.gx ∧ (gyN : K) = params.gy := by
+  constructor <;> decide +kernel
+
+/-- Each step adds `G`: `(x, y) + G = (x', y')`. -/
+def stepsOK : ℕ → ℕ → List (ℕ × ℕ × ℕ × ℕ) → Bool
+  | _, _, [] => true
+  | x, y, (l, w, x', y') :: rest => addOK x y gxN gyN l w x' y' && stepsOK x' y' rest
+
+def lastPt : ℕ × ℕ → List (ℕ × ℕ × ℕ × ℕ) → ℕ × ℕ
+  | q, [] => q
+  | _, (_, _, x', y') :: rest => lastPt (x', y') rest
+
+theorem G_eq_ptN : ∃ h : OnCurve (gxN : K) (gyN : K), pt gxN gyN h = G := by
+  obtain ⟨hx, hy⟩ := gN_eq
+  have h : OnCurve (gxN : K) (gyN : K) := by rw [hx, hy]; exact generator_on_curve_affine
+  exact ⟨h, pt_congr hx hy h _⟩
+
+theorem pt_ne_zero {x y : K} (h : OnCurve x y) : pt x y h ≠ 0 := by
+  intro hz
+  cases hz
+
+theorem steps_sound : ∀ (L : List (ℕ × ℕ × ℕ × ℕ)) (k x y : ℕ) (h : OnCurve (x : K) (y : K)),
+    pt x y h = k • G → stepsOK x y L = true →
+    (∀ j ≤ L.length, (k + j) • G ≠ 0) ∧
+      ∃ h' : OnCurve ((lastPt (x, y) L).1 : K) ((lastPt (x, y) L).2 : K),
+        pt (lastPt (x, y) L).1 (lastPt (x, y) L).2 h' = (k + L.length) • G := by
+  intro L
+  induction L with
+  | nil =>
+    intro k x y h e _
+    refine ⟨fun j hj => ?_, h, by simpa [lastPt] using e⟩
+    have : j = 0 := by simpa using hj
+    subst this
+    rw [Nat.add_zero, ← e]
+    exact pt_ne_zero h
+  | cons s rest ih =>
+    obtain ⟨l, w, x', y'⟩ := s
+    intro k x y h e hok
+    simp only [stepsOK, Bool.and_eq_true] at hok
+    obtain ⟨hadd, hrest⟩ := hok
+    obtain ⟨c1, c2, c3, c4⟩ := addOK_sound hadd
+    obtain ⟨hG, eG⟩ := G_eq_ptN
+    obtain ⟨h', e'⟩ := add_step _ _ _ _ _ _ _ h hG c1 c2 c3 c4
+    have e1 : pt x' y' h' = (k + 1) • G := by rw [e', e, eG, add_nsmul, one_nsmul]
+    obtain ⟨hall, hlast⟩ := ih (k + 1) x' y' h' e1 hrest
+    refine ⟨fun j hj => ?_, ?_⟩
+    · cases j with
+      | zero => rw [Nat.add_zero, ← e]; exact pt_ne_zero h
+      | succ j =>
+        have := hall j (by simp at hj; omega)
+        rwa [show k + (j + 1) = k + 1 + j by omega]
+    · obtain ⟨h'', e''⟩ := hlast
+      refine ⟨h'', ?_⟩
+      simp only [lastPt, List.length_cons]
+      rw [e'', show k + 1 + rest.length = k + (rest.length + 1) by omega]
+
+/-- `reach K`: all of `1•G, …, K•G` are nonzero, and `K•G` is a certified point `(x, y)`. -/
+def Reach (K₀ : ℕ) (q : ℕ × ℕ) : Prop :=
+  (∀ m, 0 < m → m ≤ K₀ → m • G ≠ 0) ∧
+    ∃ h : OnCurve (q.1 : K) (q.2 : K), pt q.1 q.2 h = K₀ • G
+
+theorem reach_extend {K₀ : ℕ} {q : ℕ × ℕ} (hr : Reach K₀ q) (L : List (ℕ × ℕ × ℕ × ℕ))
+    (hok : stepsOK q.1 q.2 L = true) : Reach (K₀ + L.length) (lastPt q L) := by
+  obtain ⟨hlow, h, e⟩ := hr
+  obtain ⟨hall, hlast⟩ := steps_sound L K₀ q.1 q.2 h e hok
+  refine ⟨fun m hm hmK => ?_, hlast⟩
+  by_cases hle : m ≤ K₀
+  · exact hlow m hm hle
+  · have := hall (m - K₀) (by omega)
+    rwa [show K₀ + (m - K₀) = m by omega] at this
+
+theorem reach_two : Reach 2 smallStart0 := by
+  obtain ⟨hG, eG⟩ := G_eq_ptN
+  have hd : dblOK gxN gyN smallDblSlope smallStart0.1 smallStart0.2 = true := by decide +kernel
+  obtain ⟨a1, a2, a3⟩ := dblOK_sound hd
+  obtain ⟨h2, e2⟩ := double_step _ _ _ _ _ hG a1 a2 a3
+  refine ⟨fun m hm hm2 => ?_, h2, by rw [e2, eG]⟩
+  interval_cases m
+  · rw [one_nsmul, ← eG]; exact pt_ne_zero hG
+  · rw [← eG, ← e2]; exact pt_ne_zero h2
+
+theorem small_ok0 : stepsOK smallStart0.1 smallStart0.2 smallSteps0 = true := by decide +kernel
+theorem small_link1 : lastPt smallStart0 smallSteps0 = smallStart1 := by decide +kernel
+theorem small_ok1 : stepsOK smallStart1.1 smallStart1.2 smallSteps1 = true := by decide +kernel
+theorem small_link2 : lastPt smallStart1 smallSteps1 = smallStart2 := by decide +kernel
+theorem small_ok2 : stepsOK smallStart2.1 smallStart2.2 smallSteps2 = true := by decide +kernel
+theorem small_link3 : lastPt smallStart2 smallSteps2 = smallStart3 := by decide +kernel
+theorem small_ok3 : stepsOK smallStart3.1 smallStart3.2 smallSteps3 = true := by decide +kernel
+theorem small_link4 : lastPt smallStart3 smallSteps3 = smallStart4 := by decide +kernel
+theorem small_ok4 : stepsOK smallStart4.1 smallStart4.2 smallSteps4 = true := by decide +kernel
+theorem small_link5 : lastPt smallStart4 smallSteps4 = smallStart5 := by decide +kernel
+theorem small_ok5 : stepsOK smallStart5.1 smallStart5.2 smallSteps5 = true := by decide +kernel
+theorem small_link6 : lastPt smallStart5 smallSteps5 = smallStart6 := by decide +kernel
+theorem small_ok6 : stepsOK smallStart6.1 smallStart6.2 smallSteps6 = true := by decide +kernel
+
+theorem small_lengths :
+    smallSteps0.length = 600 ∧ smallSteps1.length = 600 ∧ smallSteps2.length = 600 ∧
+    smallSteps3.length = 600 ∧ smallSteps4.length = 600 ∧ smallSteps5.length = 600 ∧
+    smallSteps6.length = 597 := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
+
+theorem reach_4199 : ∃ q, Reach 4199 q := by
+  obtain ⟨l0, l1, l2, l3, l4, l5, l6⟩ := small_lengths
+  have r1 := reach_extend reach_two _ small_ok0
+  rw [small_link1, l0] at r1
+  have r2 := reach_extend r1 _ small_ok1
+  rw [small_link2, l1] at r2
+  have r3 := reach_extend r2 _ small_ok2
+  rw [small_link3, l2] at r3
+  have r4 := reach_extend r3 _ small_ok3
+  rw [small_link4, l3] at r4
+  have r5 := reach_extend r4 _ small_ok4
+  rw [small_link5, l4] at r5
+  have r6 := reach_extend r5 _ small_ok5
+  rw [small_link6, l5] at r6
+  have r7 := reach_extend r6 _ small_ok6
+  rw [l6] at r7
+  exact ⟨_, r7⟩
+
+/-- Plan M2 (part d): `m • G ≠ 0` for `0 < m < 4 * N_H = 4200`. -/
+theorem small_multiples_ne_zero : ∀ m, 0 < m → m < 4 * N_H → m • G ≠ 0 := by
+  intro m hm hlt
+  obtain ⟨q, hr, _⟩ := reach_4199
+  exact hr m hm (by unfold N_H at hlt; omega)
 
 end Solution.Projected
