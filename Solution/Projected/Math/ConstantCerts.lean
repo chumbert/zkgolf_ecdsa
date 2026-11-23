@@ -2,6 +2,7 @@ import Solution.Projected.Constants
 import Solution.Projected.Math.GroupSpec
 import Solution.Projected.Math.Certs.Base
 import Solution.Projected.Math.Certs.Table
+import Solution.Projected.Math.Certs.Shift
 import Baseline.Projected.Algebra
 import Baseline.Projected.AffineBridge
 import Baseline.Projected.P256Bridge
@@ -242,5 +243,76 @@ theorem table_pt (i : Fin 128) (d : Fin 4) :
   obtain ⟨h, e⟩ := table_chain i.val i.isLt d.val d.isLt
   have h' : OnCurve (tableX i d) (tableY i d) := by rw [hx, hy]; exact h
   exact ⟨h', by rw [← e]; exact pt_congr hx hy h' h⟩
+
+/-! ## The shift point certificate (plan M2, part c) -/
+
+/-- Prefix sum points P_k = sum_{j=1}^{k+1} B_j where B_i = 4^i • G.
+P_0 = B_1, P_1 = B_1 + B_2, ..., P_127 = B_1+...+B_128 (128 points, 127 additions). -/
+def psx (k : ℕ) : ℕ := sxA.getD k 0
+def psy (k : ℕ) : ℕ := syA.getD k 0
+def psAddSlope (k : ℕ) : ℕ := sAddSlopeA.getD k 0
+def psAddInv (k : ℕ) : ℕ := sAddInvA.getD k 0
+
+/-- Step k: P_k + B_{k+2} = P_{k+1} is a certified addition. -/
+def shiftStepOK (k : ℕ) : Bool :=
+  addOK (psx k) (psy k) (bx (k + 2)) (by_ (k + 2)) (psAddSlope k) (psAddInv k) (psx (k + 1)) (psy (k + 1))
+
+def shiftChainOK : Bool := (List.range 127).all shiftStepOK
+
+/-- Kernel-checked: all 127 addition steps of the shift chain. -/
+theorem shift_chain_ok : shiftChainOK = true := by decide +kernel
+
+/-- The first prefix sum is B_1 = 4^1 • G. -/
+theorem prefix_start : (psx 0 : K) = (bx 1 : K) ∧ (psy 0 : K) = (by_ 1 : K) := by
+  constructor <;> decide +kernel
+
+/-- The certificate literals are the shiftX/shiftY constants. -/
+def shiftLitOK : Bool :=
+  (psx 127 : K) = shiftX && (psy 127 : K) = shiftY
+
+theorem shift_lit_ok : shiftLitOK = true := by decide +kernel
+
+/-- `sumPow4 k = Σ_{j=1}^{k} 4^j`. -/
+def sumPow4 : ℕ → ℕ
+  | 0 => 0
+  | k + 1 => sumPow4 k + 4 ^ (k + 1)
+
+/-- The closed form used in the plan's statement. -/
+theorem sumPow4_128 : sumPow4 128 = 4 * ((4 ^ 128 - 1) / 3) := by decide +kernel
+
+/-- Prefix sums: `P_k = Σ_{j=1}^{k+1} B_j = (Σ_{j=1}^{k+1} 4^j) • G`. -/
+theorem shift_chain : ∀ k : ℕ, k < 128 →
+    ∃ h : OnCurve (psx k : K) (psy k : K), pt (psx k) (psy k) h = sumPow4 (k + 1) • G := by
+  intro k
+  induction k with
+  | zero =>
+    intro _
+    obtain ⟨hB, eB⟩ := base_chain 1 (by omega)
+    obtain ⟨hx, hy⟩ := prefix_start
+    have h : OnCurve (psx 0 : K) (psy 0 : K) := by rw [hx, hy]; exact hB
+    refine ⟨h, ?_⟩
+    rw [pt_congr hx hy h hB, eB]
+    rfl
+  | succ k ih =>
+    intro hk
+    have hstep : shiftStepOK k = true :=
+      List.all_eq_true.mp shift_chain_ok k (List.mem_range.mpr (by omega))
+    obtain ⟨c1, c2, c3, c4⟩ := addOK_sound hstep
+    obtain ⟨hP, eP⟩ := ih (by omega)
+    obtain ⟨hB, eB⟩ := base_chain (k + 2) (by omega)
+    obtain ⟨hP', eP'⟩ := add_step _ _ _ _ _ _ _ hP hB c1 c2 c3 c4
+    refine ⟨hP', ?_⟩
+    rw [eP', eP, eB, ← add_nsmul]
+    rfl
+
+/-- Plan M2 (part c): the shift point `S = (4 · (4^128 − 1)/3) • G = Σ_{i<128} 4·4^i • G`. -/
+theorem shift_pt : ∃ h, pt shiftX shiftY h = (4 * ((4 ^ 128 - 1) / 3)) • G := by
+  obtain ⟨h, e⟩ := shift_chain 127 (by omega)
+  have hx : (psx 127 : K) = shiftX := by decide +kernel
+  have hy : (psy 127 : K) = shiftY := by decide +kernel
+  have h' : OnCurve shiftX shiftY := by rw [← hx, ← hy]; exact h
+  refine ⟨h', ?_⟩
+  rw [← sumPow4_128, ← e]
+  exact (pt_congr hx hy h h').symm
 
 end Solution.Projected
