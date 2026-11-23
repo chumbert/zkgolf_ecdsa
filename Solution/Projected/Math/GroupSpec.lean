@@ -139,8 +139,11 @@ lemma φ_toProjective_eq_pt (x y : K) (h : OnCurve x y) :
           _ = y ^ 2 := by ring
           _ = x ^ 3 + params.a * x + params.b := h
           _ = x * x * x + params.a * x + params.b := by ring)) = pt x y h := by
-  -- AGENT-SORRY: Need to prove this using liftAffine_fromAffine and AddEquiv.right_inv
-  sorry
+  unfold φ pt ProjectivePoint.toMathlibPoint
+  simp only [WeierstrassCurve.Projective.Point.toAffineAddEquiv, AddEquiv.coe_mk, Equiv.coe_fn_mk]
+  rw [WeierstrassCurve.Projective.Point.toAffineLift_of_Z_ne_zero
+    (by simp [ProjectivePoint.toMathlib, AffinePoint.toProjective])]
+  simp [ProjectivePoint.toMathlib, AffinePoint.toProjective]
 
 /-- φ p = 0 ↔ p.Z = 0 -/
 lemma φ_eq_zero_iff_Z_eq_zero (p : ProjectivePoint K) (h : p.IsOnCurve params)
@@ -252,6 +255,111 @@ lemma scalarCombination_XZ_zero_iff_group_zero (pk : AffinePoint K) (E r t : Nat
       ProjectivePoint.X_eq_zero_of_Z_eq_zero _ params h_on hZ
     exact ⟨hX, hZ⟩
 
+/-! ## Translation lemmas (finite sums, scalar combination) -/
+
+theorem φ_affine (x y : K) (hp : (AffinePoint.toProjective {X := x, Y := y} : ProjectivePoint K).IsOnCurve params)
+    (h : OnCurve x y) : φ (AffinePoint.toProjective {X := x, Y := y}) hp = pt x y h := by
+  unfold φ pt ProjectivePoint.toMathlibPoint
+  simp only [WeierstrassCurve.Projective.Point.toAffineAddEquiv, AddEquiv.coe_mk, Equiv.coe_fn_mk]
+  rw [WeierstrassCurve.Projective.Point.toAffineLift_of_Z_ne_zero
+    (by simp [ProjectivePoint.toMathlib, AffinePoint.toProjective])]
+  simp [ProjectivePoint.toMathlib, AffinePoint.toProjective]
+
+theorem φ_normalize (p : ProjectivePoint K) (hp : p.IsOnCurve params) (hz : p.Z ≠ 0)
+    (hq : (AffinePoint.toProjective {X := p.X * p.Z⁻¹, Y := p.Y * p.Z⁻¹} : ProjectivePoint K).IsOnCurve params) :
+    φ (AffinePoint.toProjective {X := p.X * p.Z⁻¹, Y := p.Y * p.Z⁻¹}) hq = φ p hp := by
+  unfold φ
+  congr 1
+  rw [toMathlibPoint_eq_iff_ProjectiveEquiv _ _ params hq hp]
+  refine ⟨p.Z⁻¹, inv_ne_zero hz, ?_⟩
+  ext <;> simp [hz] <;> ring
+
+theorem φ_ne_zero_iff (p : ProjectivePoint K) (h : p.IsOnCurve params) : φ p h ≠ 0 ↔ p.Z ≠ 0 :=
+  not_congr (φ_eq_zero_iff_Z_eq_zero p h)
+
+theorem onCurve_proj {x y : K} (h : OnCurve x y) :
+    (AffinePoint.toProjective {X := x, Y := y} : ProjectivePoint K).IsOnCurve params :=
+  affine_to_projective_on_curve _ _ ((onCurve_iff_isOnCurve x y).mp h)
+
+theorem G_eq : G = φ (AffinePoint.toProjective {X := params.gx, Y := params.gy}) generator_on_curve :=
+  (φ_affine _ _ _ generator_on_curve_affine).symm
+
+/-- The four finite-sum exclusions, translated. -/
+theorem finiteSums_iff (pkX pkY r ry : K) (hQ : OnCurve pkX pkY) (hR : OnCurve r ry) :
+    OriginalFiniteSums {X := pkX, Y := pkY} r ry ↔
+      (G + pt pkX pkY hQ ≠ 0 ∧ pt r ry hR + G ≠ 0 ∧ pt r ry hR + pt pkX pkY hQ ≠ 0 ∧
+       G + (pt r ry hR + pt pkX pkY hQ) ≠ 0) := by
+  have hGp := generator_on_curve
+  have hQp := onCurve_proj hQ
+  have hRp := onCurve_proj hR
+  have eQ := φ_affine _ _ hQp hQ
+  have eR := φ_affine _ _ hRp hR
+  set Gp := (AffinePoint.toProjective {X := params.gx, Y := params.gy} : ProjectivePoint K)
+  set Qp := (AffinePoint.toProjective {X := pkX, Y := pkY} : ProjectivePoint K)
+  set Rp := (AffinePoint.toProjective {X := r, Y := ry} : ProjectivePoint K)
+  have hRQ := addE_on_curve Rp Qp params hRp hQp
+  have e1 := φ_add Gp Qp hGp hQp
+  have e2 := φ_add Rp Gp hRp hGp
+  have e3 := φ_add Rp Qp hRp hQp
+  rw [← G_eq, eQ] at e1
+  rw [← G_eq, eR] at e2
+  rw [eR, eQ] at e3
+  unfold OriginalFiniteSums RepresentationBridge.OriginalFiniteSums
+  simp only
+  have norm (hz : (addE Rp Qp params).Z ≠ 0) :
+      ∃ hNp, φ (addE Gp (AffinePoint.toProjective
+          {X := (addE Rp Qp params).X * (addE Rp Qp params).Z⁻¹,
+           Y := (addE Rp Qp params).Y * (addE Rp Qp params).Z⁻¹}) params)
+          (addE_on_curve _ _ params hGp hNp) = G + (pt r ry hR + pt pkX pkY hQ) := by
+    have hNp := affine_to_projective_on_curve _ params
+      (projective_to_affine_on_curve _ params hRQ.1 hz)
+    refine ⟨hNp, ?_⟩
+    rw [φ_add Gp _ hGp hNp, φ_normalize _ hRQ hz, e3, ← G_eq]
+  constructor
+  · rintro ⟨h1, h2, h3, h4⟩
+    obtain ⟨hNp, e4⟩ := norm h3
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · rw [← e1]; exact (φ_ne_zero_iff _ _).2 h1
+    · rw [← e2]; exact (φ_ne_zero_iff _ _).2 h2
+    · rw [← e3]; exact (φ_ne_zero_iff _ _).2 h3
+    · rw [← e4]; exact (φ_ne_zero_iff _ _).2 h4
+  · rintro ⟨h1, h2, h3, h4⟩
+    have z3 : (addE Rp Qp params).Z ≠ 0 := by rw [← e3] at h3; exact (φ_ne_zero_iff _ _).1 h3
+    obtain ⟨hNp, e4⟩ := norm z3
+    refine ⟨?_, ?_, z3, ?_⟩
+    · rw [← e1] at h1; exact (φ_ne_zero_iff _ _).1 h1
+    · rw [← e2] at h2; exact (φ_ne_zero_iff _ _).1 h2
+    · rw [← e4] at h4; exact (φ_ne_zero_iff _ _).1 h4
+
+/-- The scalar combination vanishes iff the group equation holds. -/
+theorem scalarComb_iff (pkX pkY r ry : K) (E rn t : ℕ) (hQ : OnCurve pkX pkY) (hR : OnCurve r ry)
+    (hr : (rn : K) = r) :
+    ((RepresentationBridge.ScalarCombination {X := pkX, Y := pkY} E rn t ry params).X = 0 ∧
+     (RepresentationBridge.ScalarCombination {X := pkX, Y := pkY} E rn t ry params).Z = 0) ↔
+      E • G + rn • pt pkX pkY hQ + t • pt r ry hR = 0 := by
+  subst hr
+  have hGp := generator_on_curve
+  have hQp := onCurve_proj hQ
+  have hRp := onCurve_proj hR
+  have h1 := bsmul_on_curve (padBits (natToBits E) params.kBits) _ params hGp
+  have h2 := bsmul_on_curve (padBits (natToBits rn) params.kBits) _ params hQp
+  have h3 := bsmul_on_curve (padBits (natToBits t) params.kBits) _ params hRp
+  have h12 := addE_on_curve _ _ params h1 h2
+  have hS := addE_on_curve _ _ params h12 h3
+  have eS : φ _ hS = E • G + rn • pt pkX pkY hQ + t • pt (rn : K) ry hR := by
+    rw [φ_add _ _ h12 h3, φ_add _ _ h1 h2, φ_bsmul _ _ hGp, φ_bsmul _ _ hQp, φ_bsmul _ _ hRp,
+      bitsToNat_padBits, bitsToNat_padBits, bitsToNat_padBits, ← G_eq,
+      φ_affine _ _ hQp hQ, φ_affine _ _ hRp hR]
+  unfold RepresentationBridge.ScalarCombination
+  constructor
+  · rintro ⟨_, hz⟩
+    rw [← eS]
+    exact (φ_eq_zero_iff_Z_eq_zero _ hS).2 hz
+  · intro h
+    rw [← eS] at h
+    have hz := (φ_eq_zero_iff_Z_eq_zero _ hS).1 h
+    exact ⟨ProjectivePoint.X_eq_zero_of_Z_eq_zero _ params hS hz, hz⟩
+
 /-! ## GroupSpec definition -/
 
 /-- GroupSpec definition as quoted in the plan.
@@ -265,57 +373,29 @@ def GroupSpec (pkX pkY digest r s : K) : Prop :=
     G + (pt r ry hR + pt pkX pkY hQ) ≠ 0 ∧
     E • G + r.val • pt pkX pkY hQ + t • pt r ry hR = 0
 
-/-- Main theorem: Spec is equivalent to GroupSpec -/
+/-- Main theorem (plan M1): the trusted projected Spec is equivalent to GroupSpec. -/
 theorem spec_iff_groupSpec (pkX pkY digest r s : K) :
     Challenge.Specs.ECDSAP256Projected.Spec pkX pkY digest r s ↔ GroupSpec pkX pkY digest r s := by
-  -- Connect Spec to BoundLF to RepresentationIndependentLF
   have h_spec_boundlf : Challenge.Specs.ECDSAP256Projected.Spec pkX pkY digest r s ↔
-      BoundLF {X := pkX, Y := pkY} digest r.val s.val n params := by
-    unfold Challenge.Specs.ECDSAP256Projected.Spec BoundLF
-    constructor <;> intro ⟨w, h1, h2, h3⟩ <;> exact ⟨w, h1, h2, h3⟩
-  have h_boundlf_rep : BoundLF {X := pkX, Y := pkY} digest r.val s.val n params ↔
-      RepresentationIndependentLF {X := pkX, Y := pkY} digest r.val s.val n params :=
-    p256_boundLF_iff_representation_independent {X := pkX, Y := pkY} digest r.val s.val
-  rw [h_spec_boundlf, h_boundlf_rep]
+      BoundLF {X := pkX, Y := pkY} digest r.val s.val n params := Iff.rfl
+  rw [h_spec_boundlf, p256_boundLF_iff_representation_independent]
+  have hrv : ((r.val : ℕ) : K) = r := ZMod.natCast_zmod_val r
   unfold GroupSpec RepresentationIndependentLF
   constructor
-  · -- RepresentationIndependentLF → GroupSpec
-    rintro ⟨E, t, ry, hE, he, hr, ht, hs, hpk, hR, hrnz, htnz, hpkz, hfinite, hx, hz⟩
-    -- We need to provide: hQ, hR, hrnz', htnz', hpkz', h1, h2, h3, h4, heq
-    refine ⟨E, t, ry, ?hQ, ?hR, hE, he, hr, ht, hs, ?hrnz', ?htnz', ?hpkz', ?h1, ?h2, ?h3, ?h4, ?heq⟩
-    · -- hQ: OnCurve pkX pkY from hpk
-      rw [onCurve_iff_isOnCurve]
-      exact hpk
-    · -- hR: OnCurve r ry from hR
-      rw [onCurve_iff_isOnCurve]
-      convert hR using 1
-      simp [ZMod.natCast_val, ZMod.cast_id]
-    · -- hrnz': r ≠ 0 from hrnz
-      convert hrnz using 1
-      simp [ZMod.natCast_val, ZMod.cast_id]
-    · -- htnz': (t : K) ≠ 0 from htnz
-      exact htnz
-    · -- hpkz': pkX ≠ 0 from hpkz
-      rw [← onCurve_iff_isOnCurve] at hpk
-      -- hpkz is {X := pkX, Y := pkY}.X ≠ 0 which is pkX ≠ 0
-      exact hpkz
-    · -- h1: G + pt pkX pkY hQ ≠ 0 from hfinite.1
-      -- AGENT-SORRY: Need to connect OriginalFiniteSums to the 4 non-zero affine conditions using φ and φ_eq_zero_iff_Z_eq_zero
-      sorry
-    · -- h2: pt r ry hR + G ≠ 0 from hfinite.2.1
-      -- AGENT-SORRY: Need to connect OriginalFiniteSums to the 4 non-zero affine conditions using φ and φ_eq_zero_iff_Z_eq_zero
-      sorry
-    · -- h3: pt r ry hR + pt pkX pkY hQ ≠ 0 from hfinite.2.2.1
-      -- AGENT-SORRY: Need to connect OriginalFiniteSums to the 4 non-zero affine conditions using φ and φ_eq_zero_iff_Z_eq_zero
-      sorry
-    · -- h4: G + (pt r ry hR + pt pkX pkY hQ) ≠ 0 from hfinite.2.2.2
-      -- AGENT-SORRY: Need to connect OriginalFiniteSums to the 4 non-zero affine conditions using φ and φ_eq_zero_iff_Z_eq_zero
-      sorry
-    · -- heq: the group equation from hx, hz
-      -- AGENT-SORRY: Need to connect ScalarCombination .X=0 ∧ .Z=0 to the group equation using φ, φ_bsmul, φ_add, and scalarCombination_XZ_zero_iff_group_zero
-      sorry
-  · -- GroupSpec → RepresentationIndependentLF
-    -- AGENT-SORRY: Need to complete the backward direction using φ and φ_eq_zero_iff_Z_eq_zero
-    sorry
+  · rintro ⟨E, t, ry, hE, he, hr, ht, hs, hpk, hR, hrnz, htnz, hpkz, hfinite, hx, hz⟩
+    have hQ : OnCurve pkX pkY := (onCurve_iff_isOnCurve _ _).2 hpk
+    have hR' : OnCurve r ry := by rw [← hrv]; exact (onCurve_iff_isOnCurve _ _).2 hR
+    rw [hrv] at hfinite hrnz
+    obtain ⟨f1, f2, f3, f4⟩ := (finiteSums_iff pkX pkY r ry hQ hR').1 hfinite
+    exact ⟨E, t, ry, hQ, hR', hE, he, hr, ht, hs, hrnz, htnz, hpkz, f1, f2, f3, f4,
+      (scalarComb_iff pkX pkY r ry E r.val t hQ hR' hrv).1 ⟨hx, hz⟩⟩
+  · rintro ⟨E, t, ry, hQ, hR, hE, he, hr, ht, hs, hrnz, htnz, hpkz, f1, f2, f3, f4, heq⟩
+    have hfinite := (finiteSums_iff pkX pkY r ry hQ hR).2 ⟨f1, f2, f3, f4⟩
+    obtain ⟨hx, hz⟩ := (scalarComb_iff pkX pkY r ry E r.val t hQ hR hrv).2 heq
+    refine ⟨E, t, ry, hE, he, hr, ht, hs, (onCurve_iff_isOnCurve _ _).1 hQ, ?_, ?_, htnz, hpkz,
+      ?_, hx, hz⟩
+    · rw [hrv]; exact (onCurve_iff_isOnCurve _ _).1 hR
+    · rw [hrv]; exact hrnz
+    · rw [hrv]; exact hfinite
 
 end Solution.Projected
