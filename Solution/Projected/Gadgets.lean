@@ -412,14 +412,63 @@ def affAdd_Spec (input : AffAddInput Fp) (out : Point Fp) (_ : ProverData Fp) : 
 theorem affAdd_soundness :
     GeneralFormalCircuit.Soundness Fp affAdd_main affAdd_Assumptions affAdd_Spec := by
   circuit_proof_start [affAdd_main, affAdd_Assumptions, affAdd_Spec, nonzero, nonzero_Spec]
-  -- SCAFFOLD-SORRY: proved in G4
-  sorry
+  set x_out := env.get (i₀ + 2)
+  set y_out := env.get (i₀ + 3)
+  set l_val := env.get (i₀ + 1)
+  obtain ⟨⟨h_dx_ne, h_inv⟩, h1, h2, h3⟩ := h_holds
+  obtain ⟨hP, hQ⟩ := h_assumptions
+  -- From nonzero_Spec: h_dx_ne : (Q.x - P.x) ≠ 0, which implies Q.x ≠ P.x
+  have h_qx_ne_px : input_Q_x ≠ input_P_x := fun h => h_dx_ne (by rw [h]; exact sub_self _)
+  have h_slope : l_val * (input_Q_x - input_P_x) = input_Q_y - input_P_y := by
+    linear_combination h1
+  have h_x : l_val * l_val = input_P_x + input_Q_x + x_out := by
+    linear_combination h2
+  have h_y : l_val * (input_P_x - x_out) = input_P_y + y_out := by
+    linear_combination h3
+  show input_Q_x ≠ input_P_x ∧ OnCurve { x := x_out, y := y_out } ∧
+    toPt { x := x_out, y := y_out } = toPt { x := input_P_x, y := input_P_y } + toPt { x := input_Q_x, y := input_Q_y }
+  refine ⟨h_qx_ne_px, ?_, ?_⟩
+  · -- OnCurve output
+    show y_out ^ 2 = x_out ^ 3 + curveA * x_out + curveB
+    apply Baseline.Projected.Algebra.affine_add_onCurve curveA curveB input_P_x input_P_y input_Q_x input_Q_y x_out y_out l_val
+    · show input_P_y ^ 2 = input_P_x ^ 3 + curveA * input_P_x + curveB; exact hP
+    · show input_Q_y ^ 2 = input_Q_x ^ 3 + curveA * input_Q_x + curveB; exact hQ
+    · exact h_dx_ne
+    · exact h_slope
+    · exact h_x
+    · exact h_y
+  · -- Group equality
+    simp only [toPt]
+    have hP_oncurve : OnCurve { x := input_P_x, y := input_P_y } := hP
+    have hQ_oncurve : OnCurve { x := input_Q_x, y := input_Q_y } := hQ
+    have h_out_oncurve : OnCurve { x := x_out, y := y_out } := by
+      show y_out ^ 2 = x_out ^ 3 + curveA * x_out + curveB
+      apply Baseline.Projected.Algebra.affine_add_onCurve curveA curveB input_P_x input_P_y input_Q_x input_Q_y x_out y_out l_val
+      · show input_P_y ^ 2 = input_P_x ^ 3 + curveA * input_P_x + curveB; exact hP
+      · show input_Q_y ^ 2 = input_Q_x ^ 3 + curveA * input_Q_x + curveB; exact hQ
+      · exact h_dx_ne
+      · exact h_slope
+      · exact h_x
+      · exact h_y
+    simp only [hP_oncurve, hQ_oncurve, h_out_oncurve, dite_true]
+    refine Baseline.Projected.AffineBridge.affine_add_eq_group Challenge.Specs.ECDSAP256.params
+      input_P_x input_P_y input_Q_x input_Q_y x_out y_out l_val
+      (Baseline.Projected.AffineBridge.short_nonsingular Challenge.Specs.ECDSAP256.params input_P_x input_P_y hP)
+      (Baseline.Projected.AffineBridge.short_nonsingular Challenge.Specs.ECDSAP256.params input_Q_x input_Q_y hQ)
+      (Baseline.Projected.AffineBridge.short_nonsingular Challenge.Specs.ECDSAP256.params x_out y_out h_out_oncurve)
+      h_dx_ne h_slope h_x h_y
 
 theorem affAdd_completeness :
     GeneralFormalCircuit.Completeness Fp affAdd_main affAdd_ProverAssumptions (fun _ _ _ => True) := by
-  circuit_proof_start [affAdd_main, affAdd_ProverAssumptions, nonzero]
-  -- SCAFFOLD-SORRY: proved in G4
-  sorry
+  circuit_proof_start [affAdd_main, affAdd_ProverAssumptions, nonzero, nonzero_ProverAssumptions]
+  obtain ⟨_, _, hne⟩ := h_assumptions
+  obtain ⟨hnz, hl, hx, hy⟩ := h_env
+  have hd : input_Q_x - input_P_x ≠ 0 := sub_ne_zero.mpr hne
+  obtain ⟨_, hinv⟩ : input_Q_x - input_P_x ≠ 0 ∧ (input_Q_x - input_P_x) * env.get i₀ = 1 := hnz hd
+  refine ⟨hd, ?_, ?_, ?_⟩
+  · rw [hl]; linear_combination (input_Q_y - input_P_y) * hinv
+  · rw [hx]; ring
+  · rw [hy]; ring
 
 set_option maxHeartbeats 800000 in
 def affAdd : GeneralFormalCircuit Fp AffAddInput Point where
