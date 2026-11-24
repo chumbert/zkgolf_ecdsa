@@ -15,6 +15,7 @@
 
 import Solution.Projected.Math.ConstantCerts
 import Solution.Projected.Math.GroupSpec
+import Baseline.Projected.OffsetExistence
 
 namespace Solution.Projected
 
@@ -152,5 +153,137 @@ theorem digits_regroup (e : ℕ → ℕ) :
     ∑ i ∈ Finset.range 128, (e (2 * i) + 2 * e (2 * i + 1)) * 4 ^ i =
       ∑ k ∈ Finset.range 256, e k * 2 ^ k :=
   digits_regroup_gen e 128
+
+/-! ## Alternating ladder, Horner, final equivalence (plan M6, part b)
+
+The alternating ladder, Horner's method, and final equivalence for the ladder.
+-/
+
+/-- Partial-sum closed form for the alternating ladder: acc j = C j ± H. -/
+theorem ladder_invariant_partial {A : Type*} [AddCommGroup A] (H : A) (X : ℕ → A) (acc C : ℕ → A)
+    (h0_acc : acc 0 = -H)
+    (h0_C : C 0 = 0)
+    (hacc : ∀ j < 256, acc (j + 1) = 2 • acc j + X j + if Even j then 3 • H else -3 • H)
+    (hC : ∀ j < 256, C (j + 1) = 2 • C j + X j) :
+    ∀ j ≤ 256, (if Even j then acc j = C j - H else acc j = C j + H) := by
+  intro j
+  induction j with
+  | zero =>
+    intro _
+    simp [h0_acc, h0_C]
+  | succ j ih =>
+    intro hj
+    by_cases he : Even j
+    · -- j is even, so j+1 is odd
+      have hne : ¬ Even (j + 1) := by
+        rw [Nat.even_iff] at he ⊢
+        omega
+      rw [if_neg hne]
+      have hij : j ≤ 256 := by omega
+      have h_acc_j : acc j = C j - H := by
+        have := ih hij
+        rw [if_pos he] at this
+        exact this
+      -- Compute acc (j+1)
+      have h_j_lt : j < 256 := by omega
+      have hacc_j1 : acc (j + 1) = 2 • acc j + X j + if Even j then 3 • H else -3 • H := hacc j h_j_lt
+      have hC_j1 : C (j + 1) = 2 • C j + X j := hC j h_j_lt
+      rw [hacc_j1, h_acc_j, if_pos he, hC_j1]
+      abel
+    · -- j is odd, so j+1 is even
+      have he1 : Even (j + 1) := by
+        rw [Nat.even_iff] at he ⊢
+        omega
+      rw [if_pos he1]
+      have hij : j ≤ 256 := by omega
+      have h_acc_j : acc j = C j + H := by
+        have := ih hij
+        rw [if_neg he] at this
+        exact this
+      -- Compute acc (j+1)
+      have h_j_lt : j < 256 := by omega
+      have hacc_j1 : acc (j + 1) = 2 • acc j + X j + if Even j then 3 • H else -3 • H := hacc j h_j_lt
+      have hC_j1 : C (j + 1) = 2 • C j + X j := hC j h_j_lt
+      rw [hacc_j1, h_acc_j, if_neg he, hC_j1]
+      abel
+
+/-- Alternating ladder: acc_256 = C_256 - H when the recurrence holds.
+    The key insight: for even j, acc_j = C_j - H; for odd j, acc_j = C_j + H. -/
+theorem ladder_invariant :
+    ∀ {A : Type*} [AddCommGroup A] (H : A) (X : ℕ → A) (acc C : ℕ → A),
+      acc 0 = -H →
+      C 0 = 0 →
+      (∀ j < 256, acc (j + 1) = 2 • acc j + X j + if Even j then 3 • H else -3 • H) →
+      (∀ j < 256, C (j + 1) = 2 • C j + X j) →
+      acc 256 = C 256 - H := by
+  intro A _ H X acc C h0_acc h0_C hacc hC
+  have h := ladder_invariant_partial H X acc C h0_acc h0_C hacc hC 256 le_rfl
+  have he : Even 256 := by decide
+  rw [if_pos he] at h
+  exact h
+
+/-- Horner value of the top `m` digits: `hval r (m+1) = 2 · hval r m + r (255 − m)`. -/
+def hval (r : ℕ → ℕ) : ℕ → ℕ
+  | 0 => 0
+  | m + 1 => 2 * hval r m + r (255 - m)
+
+theorem hval_spec (r : ℕ → ℕ) : ∀ m ≤ 256,
+    hval r m * 2 ^ (256 - m) + ∑ k ∈ Finset.range (256 - m), r k * 2 ^ k =
+      ∑ k ∈ Finset.range 256, r k * 2 ^ k := by
+  intro m
+  induction m with
+  | zero => simp [hval]
+  | succ m ih =>
+    intro hm
+    rw [← ih (by omega)]
+    have ha : 256 - m = (256 - (m + 1)) + 1 := by omega
+    have hb : 255 - m = 256 - (m + 1) := by omega
+    rw [ha, Finset.sum_range_succ, pow_succ, hval, hb]
+    ring
+
+/-- Extend a `Fin 256` digit vector by zero. -/
+def ext256 (r : Fin 256 → ℕ) (k : ℕ) : ℕ := if h : k < 256 then r ⟨k, h⟩ else 0
+
+theorem sum_fin_ext (r : Fin 256 → ℕ) :
+    (∑ k : Fin 256, r k * 2 ^ k.val) = ∑ k ∈ Finset.range 256, ext256 r k * 2 ^ k := by
+  rw [← Fin.sum_univ_eq_sum_range (fun k => ext256 r k * 2 ^ k) 256]
+  exact Finset.sum_congr rfl fun k _ => by simp [ext256, k.isLt]
+
+/-- Horner: `X_j = r_{255−j}•Q + t_{255−j}•R` implies `C_256 = r•Q + t•R`. -/
+theorem ladder_horner :
+    ∀ {A : Type*} [AddCommGroup A] (Q R : A) (r t : Fin 256 → ℕ) (X : ℕ → A) (C : ℕ → A),
+      (∀ j < 256, X j = r ⟨255 - j, by omega⟩ • Q + t ⟨255 - j, by omega⟩ • R) →
+      C 0 = 0 →
+      (∀ j < 256, C (j + 1) = 2 • C j + X j) →
+      C 256 = (∑ k : Fin 256, (r k * 2 ^ k.val)) • Q + (∑ k : Fin 256, (t k * 2 ^ k.val)) • R := by
+  intro A _ Q R r t X C hX h0 hC
+  have key : ∀ m ≤ 256, C m = hval (ext256 r) m • Q + hval (ext256 t) m • R := by
+    intro m
+    induction m with
+    | zero => intro _; simp [h0, hval]
+    | succ m ih =>
+      intro hm
+      rw [hC m (by omega), ih (by omega), hX m (by omega), hval, hval]
+      have er : ext256 r (255 - m) = r ⟨255 - m, by omega⟩ := by simp [ext256, show 255 - m < 256 by omega]
+      have et : ext256 t (255 - m) = t ⟨255 - m, by omega⟩ := by simp [ext256, show 255 - m < 256 by omega]
+      rw [er, et, add_nsmul, add_nsmul, mul_nsmul', mul_nsmul', smul_add]
+      abel
+  rw [key 256 le_rfl, sum_fin_ext, sum_fin_ext, ← hval_spec (ext256 r) 256 le_rfl,
+    ← hval_spec (ext256 t) 256 le_rfl]
+  simp
+
+/-- Final equivalence: `−ep_128 = acc_256` iff `E•G + r•Q + t•R = 0`. -/
+theorem ladder_final_iff {A : Type*} [AddCommGroup A] {G H : A} {E : ℕ}
+      {ep : ℕ → A} {Q R : A} {r t : Fin 256 → ℕ} {acc C : ℕ → A}
+      (h_ep : ep 128 = H + E • G)
+      (h_acc : acc 256 = C 256 - H)
+      (h_C : C 256 = (∑ k : Fin 256, (r k * 2 ^ k.val)) • Q + (∑ k : Fin 256, (t k * 2 ^ k.val)) • R) :
+      (-ep 128 = acc 256) ↔
+      E • G + (∑ k : Fin 256, (r k * 2 ^ k.val)) • Q + (∑ k : Fin 256, (t k * 2 ^ k.val)) • R = 0 := by
+  rw [h_ep, h_acc, h_C, ← sub_eq_zero]
+  have e : -(H + E • G) - ((∑ k : Fin 256, r k * 2 ^ k.val) • Q + (∑ k : Fin 256, t k * 2 ^ k.val) • R - H)
+      = -(E • G + (∑ k : Fin 256, r k * 2 ^ k.val) • Q + (∑ k : Fin 256, t k * 2 ^ k.val) • R) := by
+    abel
+  rw [e, neg_eq_zero]
 
 end Solution.Projected
