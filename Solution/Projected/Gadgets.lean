@@ -969,13 +969,97 @@ def originalTable_Spec (input : OriginalTableInput Fp) : Prop :=
 
 theorem originalTable_soundness :
     FormalAssertion.Soundness Fp originalTable_main (fun _ => True) originalTable_Spec := by
-  -- SCAFFOLD-SORRY: proved in G7
-  sorry
+  circuit_proof_start [originalTable_main, originalTable_Spec, pointEq, pointEq_Spec,
+    mulWire, mulWire_Spec]
+  -- `addE` of two affine points is the projective point encoded by `addEParts`
+  have hco : ∀ X1 Y1 X2 Y2 : Fp,
+      addE ({ X := X1, Y := Y1 } : AffinePoint Fp).toProjective
+        ({ X := X2, Y := Y2 } : AffinePoint Fp).toProjective Challenge.Specs.ECDSAP256.params =
+      ⟨(addEParts curveA curveB (X1 * X2) (Y1 * Y2) ((X1 + Y1) * (X2 + Y2)) ((X1 + 1) * (X2 + 1))
+          ((Y1 + 1) * (Y2 + 1))).X3,
+       (addEParts curveA curveB (X1 * X2) (Y1 * Y2) ((X1 + Y1) * (X2 + Y2)) ((X1 + 1) * (X2 + 1))
+          ((Y1 + 1) * (Y2 + 1))).Y3,
+       (addEParts curveA curveB (X1 * X2) (Y1 * Y2) ((X1 + Y1) * (X2 + Y2)) ((X1 + 1) * (X2 + 1))
+          ((Y1 + 1) * (Y2 + 1))).Z3⟩ := by
+    intro X1 Y1 X2 Y2
+    simp only [addE, addEParts, AddEParts.X3, AddEParts.Y3, AddEParts.Z3, ProjectivePoint.mk.injEq]
+    refine ⟨by ring, by ring, by ring⟩
+  obtain ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩, rfl⟩ := h_input
+  obtain ⟨h0, h1, ht0, ht1, ht3, ht4, ht5, h2, h3⟩ := h_holds
+  have hg : ∀ i (hi : i < 8),
+      (Vector.map (Expression.eval env) input_var_pre).toList.getD i 0 =
+        Expression.eval env input_var_pre[i] := by
+    intro i hi; simp [hi]
+  simp only [ValidPreComputationExact]
+  refine ⟨by simp, ?_, ?_, ?_, ?_⟩
+  · rw [hg 0 (by norm_num), hg 1 (by norm_num), hco]
+    obtain ⟨hx, hy⟩ := h0
+    simp only [IsPointEquality, PointEqInput.parts, PointEqInput.of, addEPartsLinear, addEParts,
+      AddEParts.X3, AddEParts.Y3, AddEParts.Z3, circuit_norm] at hx hy ⊢
+    exact ⟨by linear_combination hx, by linear_combination hy⟩
+  · rw [hg 2 (by norm_num), hg 3 (by norm_num), hco]
+    obtain ⟨hx, hy⟩ := h1
+    simp only [IsPointEquality, PointEqInput.parts, PointEqInput.of, addEPartsLinear, addEParts,
+      AddEParts.X3, AddEParts.Y3, AddEParts.Z3, circuit_norm] at hx hy ⊢
+    exact ⟨by linear_combination hx, by linear_combination hy⟩
+  · rw [hg 4 (by norm_num), hg 5 (by norm_num), hco]
+    obtain ⟨hx, hy⟩ := h2
+    simp only [IsPointEquality, PointEqInput.parts, PointEqInput.of, addEParts,
+      AddEParts.X3, AddEParts.Y3, AddEParts.Z3, circuit_norm] at hx hy ht0 ht1 ht3 ht4 ht5 ⊢
+    rw [ht0, ht1, ht3, ht4, ht5] at hx hy
+    exact ⟨by linear_combination hx, by linear_combination hy⟩
+  · rw [hg 4 (by norm_num), hg 5 (by norm_num), hg 6 (by norm_num), hg 7 (by norm_num), hco]
+    obtain ⟨hx, hy⟩ := h3
+    simp only [IsPointEquality, PointEqInput.parts, PointEqInput.of, addEPartsLinear, addEParts,
+      AddEParts.X3, AddEParts.Y3, AddEParts.Z3, circuit_norm] at hx hy ⊢
+    exact ⟨by linear_combination hx, by linear_combination hy⟩
 
 theorem originalTable_completeness :
     FormalAssertion.Completeness Fp originalTable_main (fun _ => True) originalTable_Spec := by
-  -- SCAFFOLD-SORRY: proved in G7
-  sorry
+  circuit_proof_start [originalTable_main, originalTable_Spec, pointEq, pointEq_Spec,
+    mulWire, mulWire_Spec]
+  have hco : ∀ X1 Y1 X2 Y2 : Fp,
+      addE ({ X := X1, Y := Y1 } : AffinePoint Fp).toProjective
+        ({ X := X2, Y := Y2 } : AffinePoint Fp).toProjective Challenge.Specs.ECDSAP256.params =
+      ⟨(addEParts curveA curveB (X1 * X2) (Y1 * Y2) ((X1 + Y1) * (X2 + Y2)) ((X1 + 1) * (X2 + 1))
+          ((Y1 + 1) * (Y2 + 1))).X3,
+       (addEParts curveA curveB (X1 * X2) (Y1 * Y2) ((X1 + Y1) * (X2 + Y2)) ((X1 + 1) * (X2 + 1))
+          ((Y1 + 1) * (Y2 + 1))).Y3,
+       (addEParts curveA curveB (X1 * X2) (Y1 * Y2) ((X1 + Y1) * (X2 + Y2)) ((X1 + 1) * (X2 + 1))
+          ((Y1 + 1) * (Y2 + 1))).Z3⟩ := by
+    intro X1 Y1 X2 Y2
+    simp only [addE, addEParts, AddEParts.X3, AddEParts.Y3, AddEParts.Z3, ProjectivePoint.mk.injEq]
+    refine ⟨by ring, by ring, by ring⟩
+  obtain ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩, rfl⟩ := h_input
+  obtain ⟨ht0, ht1, ht3, ht4, ht5⟩ := h_env
+  have hg : ∀ i (hi : i < 8),
+      (Vector.map (Expression.eval env.toEnvironment) input_var_pre).toList.getD i 0 =
+        Expression.eval env.toEnvironment input_var_pre[i] := by
+    intro i hi; simp [hi]
+  simp only [ValidPreComputationExact] at h_spec
+  obtain ⟨-, s0, s1, s2, s3⟩ := h_spec
+  rw [hg 0 (by norm_num), hg 1 (by norm_num), hco] at s0
+  rw [hg 2 (by norm_num), hg 3 (by norm_num), hco] at s1
+  rw [hg 4 (by norm_num), hg 5 (by norm_num), hco] at s2
+  rw [hg 4 (by norm_num), hg 5 (by norm_num), hg 6 (by norm_num), hg 7 (by norm_num), hco] at s3
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · obtain ⟨hx, hy⟩ := s0
+    simp only [IsPointEquality, PointEqInput.parts, PointEqInput.of, addEPartsLinear, addEParts,
+      AddEParts.X3, AddEParts.Y3, AddEParts.Z3, circuit_norm] at hx hy ⊢
+    exact ⟨by linear_combination hx, by linear_combination hy⟩
+  · obtain ⟨hx, hy⟩ := s1
+    simp only [IsPointEquality, PointEqInput.parts, PointEqInput.of, addEPartsLinear, addEParts,
+      AddEParts.X3, AddEParts.Y3, AddEParts.Z3, circuit_norm] at hx hy ⊢
+    exact ⟨by linear_combination hx, by linear_combination hy⟩
+  · obtain ⟨hx, hy⟩ := s2
+    simp only [IsPointEquality, PointEqInput.parts, PointEqInput.of, addEParts,
+      AddEParts.X3, AddEParts.Y3, AddEParts.Z3, circuit_norm] at hx hy ht0 ht1 ht3 ht4 ht5 ⊢
+    rw [ht0, ht1, ht3, ht4, ht5]
+    exact ⟨by linear_combination hx, by linear_combination hy⟩
+  · obtain ⟨hx, hy⟩ := s3
+    simp only [IsPointEquality, PointEqInput.parts, PointEqInput.of, addEPartsLinear, addEParts,
+      AddEParts.X3, AddEParts.Y3, AddEParts.Z3, circuit_norm] at hx hy ⊢
+    exact ⟨by linear_combination hx, by linear_combination hy⟩
 
 def originalTable : FormalAssertion Fp OriginalTableInput where
   main := originalTable_main
