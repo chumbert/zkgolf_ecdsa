@@ -93,4 +93,94 @@ theorem elm_ir (input : Var ElmInput Fp) :
     repeat (first | apply UsesIRCirc.pure | apply UsesIRCirc.bind | apply UsesIRCirc.witnessField |
       apply UsesIRCirc.assertZero | intro _)
 
+/-! ## elmTo cost, R1CS, witness-IR -/
+
+/-- `elmTo` allocates 4 witnesses (3 from witnessField + 1 from nonzero) and asserts 6 constraints (1 from nonzero + 5 rows). -/
+theorem elmTo_cost (input : Var ElmToInput Fp) :
+    CostIs (Gadgets.elmTo input) ⟨4, 6⟩ := by
+  apply CostIs.subcircuitWithAssertion
+  intro n
+  show operationCount ((elmTo.main input).operations n) = ⟨4, 6⟩
+  have : elmTo.main = elmTo_main := rfl
+  rw [this]
+  rfl
+
+/-- `elmTo` is R1CS when its input coordinates are affine. -/
+theorem elmTo_r1cs (input : Var ElmToInput Fp)
+    (hAx : Affine input.A.x) (hAy : Affine input.A.y) (hTx : Affine input.T.x) (hTy : Affine input.T.y)
+    (hSx : Affine input.target.x) (hSy : Affine input.target.y) :
+    IsR1CSCirc (Gadgets.elmTo input) := by
+  apply IsR1CSCirc.subcircuitWithAssertion
+  intro n
+  have : elmTo.main = elmTo_main := rfl
+  rw [this]
+  simp only [elmTo_main]
+  apply IsR1CSCirc.bind_out
+  · exact nonzero_r1cs _ (Affine.sub hTx hAx)
+  · intro n1
+    apply IsR1CSCirc.bind_out
+    · apply IsR1CSCirc.witnessField
+    · intro n2
+      apply IsR1CSCirc.bind
+      · exact IsR1CSCirc.assertZero (row_sub (row_prod (Affine.sub hTx hAx)
+          (affine_witnessField_output _ n2)) (Affine.sub hTy hAy))
+      · intro _
+        apply IsR1CSCirc.bind_out
+        · apply IsR1CSCirc.witnessField
+        · intro n3
+          apply IsR1CSCirc.bind
+          · exact IsR1CSCirc.assertZero (row_sub (row_sub (row_sub (row_prod
+              (affine_witnessField_output _ n2) (affine_witnessField_output _ n2)) hAx) hTx)
+              (affine_witnessField_output _ n3))
+          · intro _
+            apply IsR1CSCirc.bind_out
+            · apply IsR1CSCirc.witnessField
+            · intro n4
+              apply IsR1CSCirc.bind
+              · exact IsR1CSCirc.assertZero (row_sub (row_prod
+                  (Affine.add (affine_witnessField_output _ n2) (affine_witnessField_output _ n4))
+                  (Affine.sub hAx (affine_witnessField_output _ n3))) (Affine.fconst_mul 2 hAy))
+              · intro _
+                apply IsR1CSCirc.bind
+                · exact IsR1CSCirc.assertZero (row_sub (row_sub (row_sub (row_prod
+                    (affine_witnessField_output _ n4) (affine_witnessField_output _ n4)) hAx)
+                    (affine_witnessField_output _ n3)) hSx)
+                · intro _
+                  exact IsR1CSCirc.assertZero (row_sub (row_sub (row_prod
+                    (affine_witnessField_output _ n4) (Affine.sub hAx hSx)) hAy) hSy)
+
+/-- `elmTo` uses only witness-IR. -/
+theorem elmTo_ir (input : Var ElmToInput Fp) :
+    UsesIRCirc (Gadgets.elmTo input) := by
+  apply UsesIRCirc.subcircuitWithAssertion
+  intro n
+  have : elmTo.main = elmTo_main := rfl
+  rw [this]
+  simp only [elmTo_main]
+  apply UsesIRCirc.bind
+  · exact nonzero_ir _
+  · intro _
+    apply UsesIRCirc.bind
+    · apply UsesIRCirc.witnessField
+    · intro _
+      apply UsesIRCirc.bind
+      · apply UsesIRCirc.assertZero
+      · intro _
+        apply UsesIRCirc.bind
+        · apply UsesIRCirc.witnessField
+        · intro _
+          apply UsesIRCirc.bind
+          · apply UsesIRCirc.assertZero
+          · intro _
+            apply UsesIRCirc.bind
+            · apply UsesIRCirc.witnessField
+            · intro _
+              apply UsesIRCirc.bind
+              · apply UsesIRCirc.assertZero
+              · intro _
+                apply UsesIRCirc.bind
+                · apply UsesIRCirc.assertZero
+                · intro _
+                  apply UsesIRCirc.assertZero
+
 end Solution.Projected.Proof

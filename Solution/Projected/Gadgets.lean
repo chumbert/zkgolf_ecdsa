@@ -737,14 +737,87 @@ def elmTo_ProverSpec (_ : ElmToInput Fp) (_ : unit Fp) (_ : ProverHint Fp) : Pro
 theorem elmTo_soundness :
     GeneralFormalCircuit.Soundness Fp elmTo_main elmTo_Assumptions elmTo_Spec := by
   circuit_proof_start [elmTo_main, elmTo_Assumptions, elmTo_Spec, nonzero, nonzero_Spec]
-  -- SCAFFOLD-SORRY: proved in G5
-  sorry
+  obtain ⟨hA, hT⟩ := h_assumptions
+  set l1_val := env.get (i₀ + 1)
+  set xu_val := env.get (i₀ + 2)
+  set l2_val := env.get (i₀ + 3)
+  obtain ⟨⟨h_dx1_ne, _⟩, h1, h2, h3, h4, h5⟩ := h_holds
+  have h_tx_ne_ax : input_T_x ≠ input_A_x := fun h => h_dx1_ne (by rw [h]; exact sub_self _)
+  have h_slope1 : l1_val * (input_T_x - input_A_x) = input_T_y - input_A_y := by
+    linear_combination h1
+  have h_xu : l1_val * l1_val = input_A_x + input_T_x + xu_val := by
+    linear_combination h2
+  have h_slope2 : (l1_val + l2_val) * (input_A_x - xu_val) = 2 * input_A_y := by
+    linear_combination h3
+  have h_tx_eq : l2_val * l2_val = input_A_x + xu_val + input_target_x := by
+    linear_combination h4
+  have h_ty_eq : l2_val * (input_A_x - input_target_x) = input_A_y + input_target_y := by
+    linear_combination h5
+  refine ⟨?_, ?_⟩
+  · show OnCurve { x := input_target_x, y := input_target_y }
+    apply Baseline.Projected.Algebra.elm_output_onCurve curveA curveB input_A_x input_A_y input_T_x input_T_y
+      xu_val input_target_x input_target_y l1_val l2_val
+      Baseline.Projected.P256Algebra.two_ne_zero Baseline.Projected.P256Algebra.discriminant_ne_zero hA hT
+      h_dx1_ne h_slope1 h_xu h_slope2 h_tx_eq (by linear_combination h_ty_eq)
+  · simp only [toPt]
+    have hA_ns : W.Nonsingular input_A_x input_A_y :=
+      Baseline.Projected.AffineBridge.short_nonsingular Challenge.Specs.ECDSAP256.params _ _ hA
+    have hT_ns : W.Nonsingular input_T_x input_T_y :=
+      Baseline.Projected.AffineBridge.short_nonsingular Challenge.Specs.ECDSAP256.params _ _ hT
+    have h_out_oncurve : OnCurve { x := input_target_x, y := input_target_y } :=
+      Baseline.Projected.Algebra.elm_output_onCurve curveA curveB input_A_x input_A_y input_T_x input_T_y
+        xu_val input_target_x input_target_y l1_val l2_val
+        Baseline.Projected.P256Algebra.two_ne_zero Baseline.Projected.P256Algebra.discriminant_ne_zero hA hT
+        h_dx1_ne h_slope1 h_xu h_slope2 h_tx_eq (by linear_combination h_ty_eq)
+    have h_out_ns : W.Nonsingular input_target_x input_target_y :=
+      Baseline.Projected.AffineBridge.short_nonsingular Challenge.Specs.ECDSAP256.params _ _ h_out_oncurve
+    simp only [hA, hT, h_out_oncurve, dif_pos]
+    exact Baseline.Projected.AffineBridge.elm_eq_group Challenge.Specs.ECDSAP256.params
+      input_A_x input_A_y input_T_x input_T_y xu_val input_target_x input_target_y l1_val l2_val
+      Baseline.Projected.P256Algebra.two_ne_zero Baseline.Projected.P256Algebra.discriminant_ne_zero hA hT
+      h_dx1_ne h_slope1 h_xu h_slope2 h_tx_eq (by linear_combination h_ty_eq)
 
 theorem elmTo_completeness :
     GeneralFormalCircuit.Completeness Fp elmTo_main elmTo_ProverAssumptions elmTo_ProverSpec := by
-  circuit_proof_start [elmTo_main, elmTo_ProverAssumptions, elmTo_ProverSpec, nonzero]
-  -- SCAFFOLD-SORRY: proved in G5
-  sorry
+  circuit_proof_start [elmTo_main, elmTo_ProverAssumptions, elmTo_ProverSpec, nonzero, nonzero_ProverAssumptions]
+  obtain ⟨hA, hT, hne, hS, htgt⟩ := h_assumptions
+  obtain ⟨hnz, hl1, hxu, hl2⟩ := h_env
+  have hd : input_T_x - input_A_x ≠ 0 := sub_ne_zero.mpr hne
+  obtain ⟨_, hinv⟩ : input_T_x - input_A_x ≠ 0 ∧ (input_T_x - input_A_x) * env.get i₀ = 1 := hnz hd
+  have e1 : env.get (i₀ + 1) * (input_T_x - input_A_x) = input_T_y - input_A_y := by
+    rw [hl1]; linear_combination (input_T_y - input_A_y) * hinv
+  have e2 : env.get (i₀ + 1) * env.get (i₀ + 1) = input_A_x + input_T_x + env.get (i₀ + 1 + 1) := by
+    rw [hxu]; ring
+  have h2A : ¬ 2 • toPt ⟨input_A_x, input_A_y⟩ + toPt ⟨input_T_x, input_T_y⟩ = 0 := by
+    rw [← htgt, toPt, dif_pos hS]
+    exact WeierstrassCurve.Affine.Point.some_ne_zero _
+  have hden : input_A_x - env.get (i₀ + 1 + 1) ≠ 0 :=
+    elm_second_den_ne _ _ _ _ _ _ hA hT hd e1 e2 h2A
+  have e3 : (env.get (i₀ + 1) + env.get (i₀ + 1 + 1 + 1)) * (input_A_x - env.get (i₀ + 1 + 1)) = 2 * input_A_y := by
+    rw [hl2, show (env.get (i₀ + 1) + (2 * input_A_y * (input_A_x - env.get (i₀ + 1 + 1))⁻¹ - env.get (i₀ + 1))) *
+        (input_A_x - env.get (i₀ + 1 + 1)) =
+        2 * input_A_y * ((input_A_x - env.get (i₀ + 1 + 1))⁻¹ * (input_A_x - env.get (i₀ + 1 + 1)))
+        by ring, inv_mul_cancel₀ hden]
+    ring
+  set l1 := env.get (i₀ + 1)
+  set xu := env.get (i₀ + 1 + 1)
+  set l2 := env.get (i₀ + 1 + 1 + 1)
+  have e4 : l2 * l2 = input_A_x + xu + (l2 * l2 - input_A_x - xu) := by ring
+  have e5 : l2 * (input_A_x - (l2 * l2 - input_A_x - xu)) =
+      (l2 * (input_A_x - (l2 * l2 - input_A_x - xu)) - input_A_y) + input_A_y := by ring
+  have hC : OnCurve ⟨l2 * l2 - input_A_x - xu, l2 * (input_A_x - (l2 * l2 - input_A_x - xu)) - input_A_y⟩ :=
+    Baseline.Projected.Algebra.elm_output_onCurve curveA curveB _ _ _ _ xu _ _ l1 l2
+      Baseline.Projected.P256Algebra.two_ne_zero Baseline.Projected.P256Algebra.discriminant_ne_zero hA hT
+      hd e1 e2 e3 e4 e5
+  have hg := Baseline.Projected.AffineBridge.elm_eq_group Challenge.Specs.ECDSAP256.params
+      _ _ _ _ xu _ _ l1 l2
+      Baseline.Projected.P256Algebra.two_ne_zero Baseline.Projected.P256Algebra.discriminant_ne_zero hA hT
+      hd e1 e2 e3 e4 e5
+  simp only [toPt, hA, hT, hS, dif_pos] at htgt
+  have heq := (WeierstrassCurve.Affine.Point.some.injEq _ _ _ _ _ _).mp (hg.trans htgt.symm)
+  obtain ⟨hxe, hye⟩ := heq
+  refine ⟨hd, by linear_combination e1, by linear_combination e2, by linear_combination e3,
+    by linear_combination hxe, by linear_combination hye + l2 * hxe⟩
 
 set_option maxHeartbeats 2000000 in
 def elmTo : GeneralFormalCircuit Fp ElmToInput unit where
