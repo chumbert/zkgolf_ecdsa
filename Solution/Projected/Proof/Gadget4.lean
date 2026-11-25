@@ -1,6 +1,7 @@
 import Solution.Projected.Gadgets
 import Solution.Projected.Proof.Util
 import Solution.Projected.Proof.Gadget1
+import Solution.Projected.Proof.Gadget3
 import Challenge.Utils.CostR1CS
 import Challenge.Utils.WitgenIR
 
@@ -101,6 +102,85 @@ theorem affAdd_ir (input : Var AffAddInput Fp) :
       · apply UsesIRCirc.assertZero
       · intro _
         apply UsesIRCirc.pure
+  · intro _
+    apply UsesIRCirc.bind
+    · apply UsesIRCirc.witnessField
+    · intro _
+      apply UsesIRCirc.bind
+      · apply UsesIRCirc.assertZero
+      · intro _
+        apply UsesIRCirc.bind
+        · apply UsesIRCirc.witnessField
+        · intro _
+          apply UsesIRCirc.bind
+          · apply UsesIRCirc.assertZero
+          · intro _
+            apply UsesIRCirc.bind
+            · apply UsesIRCirc.witnessField
+            · intro _
+              apply UsesIRCirc.bind
+              · apply UsesIRCirc.assertZero
+              · intro _
+                apply UsesIRCirc.pure
+
+/-! ## affDouble cost, R1CS, witness-IR -/
+
+/-- `affDouble` allocates 4 witnesses and asserts 4 constraints (1 mulWire + 3 asserts in main). -/
+theorem affDouble_cost (input : Var Point Fp) :
+    CostIs (Gadgets.affDouble input) ⟨4, 4⟩ := by
+  apply CostIs.subcircuitWithAssertion
+  intro n
+  show operationCount ((affDouble.main input).operations n) = ⟨4, 4⟩
+  have : affDouble.main = affDouble_main := rfl
+  rw [this]
+  rfl
+
+/-- `affDouble` is R1CS when its input coordinates are affine. -/
+theorem affDouble_r1cs (input : Var Point Fp)
+    (hPx : Affine input.x) (hPy : Affine input.y) :
+    IsR1CSCirc (Gadgets.affDouble input) := by
+  apply IsR1CSCirc.subcircuitWithAssertion
+  intro n
+  have : affDouble.main = affDouble_main := rfl
+  rw [this]
+  simp only [affDouble_main]
+  apply IsR1CSCirc.bind_out
+  · exact mulWire_r1cs _ hPx hPx
+  · intro n1
+    have hxx := mulWire_output_affine { a := input.x, b := input.x } n1
+    apply IsR1CSCirc.bind_out
+    · apply IsR1CSCirc.witnessField
+    · intro n2
+      apply IsR1CSCirc.bind
+      · exact IsR1CSCirc.assertZero (row_sub (row_prod (Affine.fconst_mul 2 hPy)
+          (affine_witnessField_output _ n2)) (Affine.add (Affine.fconst_mul 3 hxx) (Affine.const _)))
+      · intro _
+        apply IsR1CSCirc.bind_out
+        · apply IsR1CSCirc.witnessField
+        · intro n3
+          apply IsR1CSCirc.bind
+          · exact IsR1CSCirc.assertZero (row_sub (row_sub (row_prod (affine_witnessField_output _ n2)
+              (affine_witnessField_output _ n2)) (Affine.fconst_mul 2 hPx)) (affine_witnessField_output _ n3))
+          · intro _
+            apply IsR1CSCirc.bind_out
+            · apply IsR1CSCirc.witnessField
+            · intro n4
+              apply IsR1CSCirc.bind
+              · exact IsR1CSCirc.assertZero (row_sub (row_sub (row_prod (affine_witnessField_output _ n2)
+                  (Affine.sub hPx (affine_witnessField_output _ n3))) hPy) (affine_witnessField_output _ n4))
+              · intro _
+                apply IsR1CSCirc.pure
+
+/-- `affDouble` uses only witness-IR. -/
+theorem affDouble_ir (input : Var Point Fp) :
+    UsesIRCirc (Gadgets.affDouble input) := by
+  apply UsesIRCirc.subcircuitWithAssertion
+  intro n
+  have : affDouble.main = affDouble_main := rfl
+  rw [this]
+  simp only [affDouble_main]
+  apply UsesIRCirc.bind
+  · exact mulWire_ir _
   · intro _
     apply UsesIRCirc.bind
     · apply UsesIRCirc.witnessField

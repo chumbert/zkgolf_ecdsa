@@ -6,6 +6,7 @@ import Clean.Utils.Tactics
 import Challenge.Specs.ECDSAP256
 import Baseline.Projected.AffineBridge
 import Baseline.Projected.P256Bridge
+import Baseline.Projected.P256Algebra
 import ECDSA.EcdsaCircuit
 import Baseline.Optimized
 
@@ -507,14 +508,44 @@ def affDouble_Spec (input : Point Fp) (out : Point Fp) (_ : ProverData Fp) : Pro
 theorem affDouble_soundness :
     GeneralFormalCircuit.Soundness Fp affDouble_main affDouble_Assumptions affDouble_Spec := by
   circuit_proof_start [affDouble_main, affDouble_Assumptions, affDouble_Spec, mulWire, mulWire_Spec]
-  -- SCAFFOLD-SORRY: proved in G5
-  sorry
+  have hP : input_y ^ 2 = input_x ^ 3 + curveA * input_x + curveB := h_assumptions
+  obtain ⟨hxx, h1, h2, h3⟩ := h_holds
+  simp only [show i₀ + 1 + 1 = i₀ + 2 by omega, show i₀ + 1 + 1 + 1 = i₀ + 3 by omega] at h2 h3
+  have e1 : (2 * input_y) * env.get (i₀ + 1) = 3 * input_x ^ 2 + curveA := by
+    rw [hxx] at h1; linear_combination h1
+  have e2 : env.get (i₀ + 1) * env.get (i₀ + 1) = 2 * input_x + env.get (i₀ + 2) := by
+    linear_combination h2
+  have e3 : env.get (i₀ + 1) * (input_x - env.get (i₀ + 2)) = input_y + env.get (i₀ + 3) := by
+    linear_combination h3
+  have hR : env.get (i₀ + 3) ^ 2 = env.get (i₀ + 2) ^ 3 + curveA * env.get (i₀ + 2) + curveB :=
+    Baseline.Projected.Algebra.affine_double_onCurve curveA curveB _ _ _ _ _ hP e1 e2 e3
+  have hy : 2 * input_y ≠ 0 :=
+    Baseline.Projected.Algebra.double_denominator_ne curveA curveB _ _ _
+      Baseline.Projected.P256Algebra.two_ne_zero Baseline.Projected.P256Algebra.discriminant_ne_zero hP e1
+  have hPc : OnCurve { x := input_x, y := input_y } := hP
+  have hRc : OnCurve { x := env.get (i₀ + 2), y := env.get (i₀ + 3) } := hR
+  refine ⟨hRc, ?_⟩
+  rw [toPt, toPt, dif_pos hRc, dif_pos hPc]
+  exact Baseline.Projected.AffineBridge.affine_double_eq_group Challenge.Specs.ECDSAP256.params
+    _ _ _ _ _ _ _ hy e1 e2 e3
 
 theorem affDouble_completeness :
     GeneralFormalCircuit.Completeness Fp affDouble_main affDouble_ProverAssumptions (fun _ _ _ => True) := by
   circuit_proof_start [affDouble_main, affDouble_ProverAssumptions, mulWire]
-  -- SCAFFOLD-SORRY: proved in G5
-  sorry
+  have hP : input_y ^ 2 = input_x ^ 3 + curveA * input_x + curveB := h_assumptions
+  obtain ⟨_, hl, hx, hy⟩ := h_env
+  have hy0 : 2 * input_y ≠ 0 := by
+    intro h
+    have hy0 : input_y = 0 := (mul_eq_zero.mp h).resolve_left Baseline.Projected.P256Algebra.two_ne_zero
+    apply (inferInstance : CurveHasNoPointsOfOrder2 Challenge.Specs.ECDSAP256.params).no_roots input_x
+    rw [hy0] at hP
+    linear_combination -hP
+  refine ⟨?_, ?_, ?_⟩
+  · rw [hl, show 2 * input_y * ((3 * env.get i₀ + curveA) * (2 * input_y)⁻¹) =
+        (3 * env.get i₀ + curveA) * (2 * input_y * (2 * input_y)⁻¹) by ring, mul_inv_cancel₀ hy0,
+      mul_one, sub_self]
+  · rw [hx]; ring
+  · rw [hy]; ring
 
 set_option maxHeartbeats 800000 in
 def affDouble : GeneralFormalCircuit Fp Point Point where
