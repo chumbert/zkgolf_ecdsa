@@ -2,6 +2,7 @@ import Solution.Projected.Types
 import Solution.Projected.Gadgets
 import Solution.Projected.Constants
 import Solution.Projected.Proof.FixedBase
+import Solution.Projected.Proof.Ladder
 import Clean.Circuit.Loops
 import Clean.Circuit.Subcircuit
 import Challenge.Instances.ECDSA_P256_Projected.Interface
@@ -97,67 +98,13 @@ def main (input : Var Input Fp) : Circuit Fp (Var unit Fp) := do
   -- bundled (Proof/FixedBase.lean): affAdd with −shift, then 128 windowed affAdds; same operations
   let ep ← fixedBase { h := h_point, e := Vector.map (fun b => b.e) bits }
 
-  -- ===== Offsets =====
-  let hh ← Gadgets.affDouble h_point
-  let hhh ← Gadgets.affAdd { P := hh, Q := h_point }
-  
-  let plus_p1 ← Gadgets.affAdd { P := hhh, Q := q }
-  let plus_p2 ← Gadgets.affAdd { P := hhh, Q := r_point }
-  let plus_p3 ← Gadgets.affAdd { P := hhh, Q := qr }
-  let plus : Table4 (Expression Fp) := {
-    p0 := { x := hhh.x, y := hhh.y },
-    p1 := { x := plus_p1.x, y := plus_p1.y },
-    p2 := { x := plus_p2.x, y := plus_p2.y },
-    p3 := { x := plus_p3.x, y := plus_p3.y } }
-  
-  let nhhh : Var Point Fp := { x := hhh.x, y := .const 0 - hhh.y }
-  let minus_p0 ← Gadgets.affAdd { P := nhhh, Q := q }
-  let minus_p1 ← Gadgets.affAdd { P := nhhh, Q := r_point }
-  let minus_p2 ← Gadgets.affAdd { P := nhhh, Q := qr }
-  let minus : Table4 (Expression Fp) := {
-    p0 := { x := nhhh.x, y := nhhh.y },
-    p1 := { x := minus_p0.x, y := minus_p0.y },
-    p2 := { x := minus_p1.x, y := minus_p1.y },
-    p3 := { x := minus_p2.x, y := minus_p2.y } }
-  
-  -- ===== Ladder via foldlRange 127 (double step) =====
-  let acc0 : Var Point Fp := { x := hx, y := .const 0 - hy }
-  
-  let acc254 ← Circuit.foldlRange 127 acc0 fun acc k => do
-    -- Double step: j = 2k (even) then j = 2k+1 (odd)
-    -- i1 = 255 - 2k, i2 = 254 - 2k
-    let i1 := 255 - 2 * k.val
-    let i2 := 254 - 2 * k.val
-    let muxInput1 : Var Mux4Input Fp := { 
-      b0 := bits[i1].r,
-      b1 := bits[i1].t,
-      table := plus }
-    let t1 ← Gadgets.mux4 muxInput1
-    let acc1 ← Gadgets.elm { A := acc, T := t1 }
-    let muxInput2 : Var Mux4Input Fp := { 
-      b0 := bits[i2].r,
-      b1 := bits[i2].t,
-      table := minus }
-    let t2 ← Gadgets.mux4 muxInput2
-    Gadgets.elm { A := acc1, T := t2 }
-  
-  -- Peel step 254 (j=254, even, i=1, plus table)
-  let muxInput_254 : Var Mux4Input Fp := { 
-    b0 := bits[1].r,
-    b1 := bits[1].t,
-    table := plus }
-  let t_254 ← Gadgets.mux4 muxInput_254
-  let acc255 ← Gadgets.elm { A := acc254, T := t_254 }
-  
-  -- Peel step 255 (j=255, odd, i=0, minus table)
-  let muxInput_255 : Var Mux4Input Fp := { 
-    b0 := bits[0].r,
-    b1 := bits[0].t,
-    table := minus }
-  let t_255 ← Gadgets.mux4 muxInput_255
-  
+  -- ===== Offsets (bundled, Proof/Ladder.lean): plus = ±3H + X tables; same operations =====
+  let tables ← offsets { h := h_point, q := q, r := r_point, qr := qr }
+
+  -- ===== Ladder (bundled, Proof/Ladder.lean): 256 elm steps onto −ep; same operations =====
   let negEp : Var Point Fp := { x := ep.x, y := .const 0 - ep.y }
-  Gadgets.elmTo { A := acc255, T := t_255, target := negEp }
+  ladder { h := h_point, plus := tables.plus, minus := tables.minus,
+           r := Vector.map (fun b => b.r) bits, t := Vector.map (fun b => b.t) bits, target := negEp }
   
   return ()
 
