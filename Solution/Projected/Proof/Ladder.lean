@@ -130,10 +130,46 @@ theorem offsets_soundness :
   · rw [emt3, hnpt, h3]
 
 
+theorem toPt_ne_zero {P : Point Fp} (h : Gadgets.OnCurve P) : toPt P ≠ 0 := by
+  obtain ⟨x, y⟩ := P
+  rw [show toPt ⟨x, y⟩ = pt x y h from toPt_eq_pt' (x := x) (y := y) h]
+  exact pt_ne_zero h
+
 theorem offsets_completeness :
     GeneralFormalCircuit.Completeness Fp offsets_main offsets_ProverAssumptions (fun _ _ _ => True) := by
-  -- SCAFFOLD-SORRY: proved in C2b (S41)
-  sorry
+  circuit_proof_start [offsets_main, offsets_ProverAssumptions, offsets_Assumptions, affAdd, affAdd_Spec,
+    affAdd_Assumptions, affAdd_ProverAssumptions, affDouble, affDouble_Spec, affDouble_Assumptions,
+    affDouble_ProverAssumptions]
+  obtain ⟨⟨hH, hq, hr, hqr⟩, h3, hq1, hq2, hr1, hr2, hqr1, hqr2⟩ := h_assumptions
+  obtain ⟨d, a1, a2, a3, a4, m1, m2, m3⟩ := h_env
+  obtain ⟨hon2, hpt2⟩ := d hH hH
+  have hH0 := toPt_ne_zero hH
+  have x1 : input_h_x ≠ env.get (i₀ + 2) := by
+    apply x_ne_of_toPt_ne hon2 hH
+    · rw [hpt2]; intro h; apply hH0
+      have : toPt { x := input_h_x, y := input_h_y } + toPt { x := input_h_x, y := input_h_y } =
+          toPt { x := input_h_x, y := input_h_y } + 0 := by rw [← two_nsmul, ← h, add_zero]
+      exact add_left_cancel this
+    · rw [hpt2]; intro h; apply h3
+      rw [succ_nsmul]
+      conv_lhs => arg 2; rw [h]
+      exact add_neg_cancel _
+  obtain ⟨_, hon3, hpt3⟩ := a1 ⟨hon2, hH, x1⟩ ⟨hon2, hH⟩
+  have h3H : toPt { x := env.get (i₀ + 4 + 2), y := env.get (i₀ + 4 + 3) } =
+      3 • toPt { x := input_h_x, y := input_h_y } := by
+    rw [hpt3, hpt2]; abel
+  have xs : ∀ {X : Point Fp}, Gadgets.OnCurve X → 3 • toPt { x := input_h_x, y := input_h_y } ≠ toPt X →
+      3 • toPt { x := input_h_x, y := input_h_y } ≠ -toPt X → X.x ≠ env.get (i₀ + 4 + 2) := by
+    intro X hX n1 n2
+    apply x_ne_of_toPt_ne hon3 hX
+    · rw [h3H]; exact fun h => n1 h.symm
+    · rw [h3H]; intro h; apply n2; rw [h, neg_neg]
+  have xq := xs hq hq1 hq2
+  have xr := xs hr hr1 hr2
+  have xqr := xs hqr hqr1 hqr2
+  obtain ⟨hn, _⟩ := neg_point_spec hon3
+  exact ⟨hH, ⟨hon2, hH, x1⟩, ⟨hon3, hq, xq⟩, ⟨hon3, hr, xr⟩, ⟨hon3, hqr, xqr⟩,
+    ⟨hn, hq, xq⟩, ⟨hn, hr, xr⟩, ⟨hn, hqr, xqr⟩⟩
 
 def offsets : GeneralFormalCircuit Fp OffsetsInput OffsetTables where
   main := offsets_main
@@ -309,8 +345,147 @@ theorem ladder_soundness :
 theorem ladder_completeness :
     GeneralFormalCircuit.Completeness (Output := unit) Fp ladder_main ladder_ProverAssumptions
       (fun _ _ _ => True) := by
-  -- SCAFFOLD-SORRY: proved in C2b (S41)
-  sorry
+  circuit_proof_start [ladder_main, ladder_ProverAssumptions, ladder_Assumptions, mux4, mux4_Spec,
+    mux4_Assumptions, elm, elm_Spec, elm_Assumptions, elm_ProverAssumptions, elmTo, elmTo_Spec,
+    elmTo_Assumptions, elmTo_ProverAssumptions]
+  simp only [Circuit.FoldlM.foldlAcc, Vector.getElem_finRange, circuit_norm,
+    show (0 : ℕ) < 127 from by norm_num, dite_true] at h_env ⊢
+  obtain ⟨⟨hH, hPL, hMI, hbr, hbt⟩, hsel, hnz, honT, hTeq⟩ := h_assumptions
+  obtain ⟨⟨hhx, hhy⟩, _, _, hr, ht, _, _⟩ := h_input
+  obtain ⟨hloop, m254, e254, m255, e255⟩ := h_env
+  set inp : LadderInput Fp := ⟨⟨input_h_x, input_h_y⟩,
+    ⟨⟨input_plus_p0_x, input_plus_p0_y⟩, ⟨input_plus_p1_x, input_plus_p1_y⟩,
+      ⟨input_plus_p2_x, input_plus_p2_y⟩, ⟨input_plus_p3_x, input_plus_p3_y⟩⟩,
+    ⟨⟨input_minus_p0_x, input_minus_p0_y⟩, ⟨input_minus_p1_x, input_minus_p1_y⟩,
+      ⟨input_minus_p2_x, input_minus_p2_y⟩, ⟨input_minus_p3_x, input_minus_p3_y⟩⟩,
+    input_r, input_t, ⟨input_target_x, input_target_y⟩⟩ with hinp
+  have hrb : ∀ j (hj : j < 256), Expression.eval env.toEnvironment input_var_r[j] = input_r[j] := by
+    intro j hj; rw [← hr]; simp
+  have htb : ∀ j (hj : j < 256), Expression.eval env.toEnvironment input_var_t[j] = input_t[j] := by
+    intro j hj; rw [← ht]; simp
+  have br : ∀ j (hj : j < 256), IsBool (Expression.eval env.toEnvironment input_var_r[j]) := by
+    intro j hj; rw [hrb j hj]; exact hbr ⟨j, hj⟩
+  have bt : ∀ j (hj : j < 256), IsBool (Expression.eval env.toEnvironment input_var_t[j]) := by
+    intro j hj; rw [htb j hj]; exact hbt ⟨j, hj⟩
+  have hF : ∀ k : ℕ, ProvableStruct.eval env.toEnvironment (Fin.foldl k (fun (_ : Var Point Fp) (i : Fin k) =>
+      ({ x := var { index := i₀ + ↑i * 24 + 6 + 6 + 6 + 4 }, y := var { index := i₀ + ↑i * 24 + 6 + 6 + 6 + 5 } } :
+        Var Point Fp)) { x := input_var_h_x, y := Expression.const 0 - input_var_h_y }) =
+      if k = 0 then (⟨input_h_x, 0 - input_h_y⟩ : Point Fp)
+      else ⟨env.get (i₀ + (k - 1) * 24 + 6 + 6 + 6 + 4), env.get (i₀ + (k - 1) * 24 + 6 + 6 + 6 + 5)⟩ := by
+    intro k
+    cases k with
+    | zero => simp [Fin.foldl_zero, circuit_norm, hhx, hhy]
+    | succ k => rw [Fin.foldl_succ_last]; simp [circuit_norm]
+  let st : ℕ → Point Fp := fun k => if k = 0 then (⟨input_h_x, 0 - input_h_y⟩ : Point Fp)
+      else ⟨env.get (i₀ + (k - 1) * 24 + 6 + 6 + 6 + 4), env.get (i₀ + (k - 1) * 24 + 6 + 6 + 6 + 5)⟩
+  -- the elm preconditions at step j from the catalogue conditions
+  have pre : ∀ (j : ℕ) (hj : j < 255) (A T : Point Fp), Gadgets.OnCurve A → Gadgets.OnCurve T →
+      toPt A = ladderAcc inp j → toPt T = ladderSel inp j →
+      T.x ≠ A.x ∧ 2 • toPt A + toPt T ≠ 0 := by
+    intro j hj A T hA hT eA eT
+    refine ⟨x_ne_of_toPt_ne hA hT ?_ ?_, ?_⟩
+    · rw [eA, eT]; exact (hsel j (by omega)).1
+    · rw [eA, eT]; exact (hsel j (by omega)).2
+    · rw [eA, eT, ← ladderAcc_succ]; exact hnz j hj
+  have sel1 : ∀ k (hk : k < 127), toPt ((inp.plus).select input_r[255 - 2 * k] input_t[255 - 2 * k]) =
+      ladderSel inp (2 * k) := by
+    intro k hk; rw [ladderSel_even inp (2 * k) (by omega) (even_two_mul k)]
+  have sel2 : ∀ k (hk : k < 127), toPt ((inp.minus).select input_r[254 - 2 * k] input_t[254 - 2 * k]) =
+      ladderSel inp (2 * k + 1) := by
+    intro k hk
+    rw [ladderSel_odd inp (2 * k + 1) (by omega) (by simp)]
+    congr 2 <;> congr 1 <;> omega
+  -- one double step: preconditions and the next state
+  have dstep : ∀ k (hk : k < 127), Gadgets.OnCurve (st k) → toPt (st k) = ladderAcc inp (2 * k) →
+      (IsBool (Expression.eval env.toEnvironment input_var_r[255 - 2 * k]) ∧
+        IsBool (Expression.eval env.toEnvironment input_var_t[255 - 2 * k])) ∧
+      Gadgets.OnCurve ⟨env.get (i₀ + k * 24 + 1 + 1), env.get (i₀ + k * 24 + 1 + 1 + 1 + 1 + 1)⟩ ∧
+      toPt ⟨env.get (i₀ + k * 24 + 1 + 1), env.get (i₀ + k * 24 + 1 + 1 + 1 + 1 + 1)⟩ = ladderSel inp (2 * k) ∧
+      Gadgets.OnCurve ⟨env.get (i₀ + k * 24 + 6 + 4), env.get (i₀ + k * 24 + 6 + 5)⟩ ∧
+      toPt ⟨env.get (i₀ + k * 24 + 6 + 4), env.get (i₀ + k * 24 + 6 + 5)⟩ = ladderAcc inp (2 * k + 1) ∧
+      (IsBool (Expression.eval env.toEnvironment input_var_r[254 - 2 * k]) ∧
+        IsBool (Expression.eval env.toEnvironment input_var_t[254 - 2 * k])) ∧
+      Gadgets.OnCurve ⟨env.get (i₀ + k * 24 + 6 + 6 + 1 + 1), env.get (i₀ + k * 24 + 6 + 6 + 1 + 1 + 1 + 1 + 1)⟩ ∧
+      toPt ⟨env.get (i₀ + k * 24 + 6 + 6 + 1 + 1), env.get (i₀ + k * 24 + 6 + 6 + 1 + 1 + 1 + 1 + 1)⟩ =
+        ladderSel inp (2 * k + 1) ∧
+      Gadgets.OnCurve (st (k + 1)) ∧ toPt (st (k + 1)) = ladderAcc inp (2 * (k + 1)) := by
+    intro k hk ihon iheq
+    have t := hloop ⟨k, hk⟩
+    erw [hF] at t
+    simp only [Fin.val_mk] at t
+    obtain ⟨mx1, el1, mx2, el2⟩ := t
+    have b1 : IsBool (Expression.eval env.toEnvironment input_var_r[255 - 2 * k]) ∧
+        IsBool (Expression.eval env.toEnvironment input_var_t[255 - 2 * k]) :=
+      ⟨br (255 - 2 * k) (by omega), bt (255 - 2 * k) (by omega)⟩
+    have b2 : IsBool (Expression.eval env.toEnvironment input_var_r[254 - 2 * k]) ∧
+        IsBool (Expression.eval env.toEnvironment input_var_t[254 - 2 * k]) :=
+      ⟨br (254 - 2 * k) (by omega), bt (254 - 2 * k) (by omega)⟩
+    have hM1 := mx1 b1
+    have hM2 := mx2 b2
+    rw [hrb _ (by omega), htb _ (by omega)] at hM1 hM2
+    have on1 := select_onCurve _ hPL _ _ (hbr ⟨255 - 2 * k, by omega⟩) (hbt ⟨255 - 2 * k, by omega⟩)
+    have on2 := select_onCurve _ hMI _ _ (hbr ⟨254 - 2 * k, by omega⟩) (hbt ⟨254 - 2 * k, by omega⟩)
+    rw [← hM1] at on1
+    rw [← hM2] at on2
+    have e1 : toPt ⟨env.get (i₀ + k * 24 + 1 + 1), env.get (i₀ + k * 24 + 1 + 1 + 1 + 1 + 1)⟩ =
+        ladderSel inp (2 * k) := by rw [hM1]; exact sel1 k hk
+    have e2 : toPt ⟨env.get (i₀ + k * 24 + 6 + 6 + 1 + 1), env.get (i₀ + k * 24 + 6 + 6 + 1 + 1 + 1 + 1 + 1)⟩ =
+        ladderSel inp (2 * k + 1) := by rw [hM2]; exact sel2 k hk
+    obtain ⟨px1, pz1⟩ := pre (2 * k) (by omega) _ _ ihon on1 iheq e1
+    obtain ⟨onN, eqN⟩ := (el1 ⟨ihon, on1, px1, pz1⟩).1 ⟨ihon, on1⟩
+    have eN : toPt ⟨env.get (i₀ + k * 24 + 6 + 4), env.get (i₀ + k * 24 + 6 + 5)⟩ = ladderAcc inp (2 * k + 1) := by
+      rw [eqN, iheq, e1]; rfl
+    obtain ⟨px2, pz2⟩ := pre (2 * k + 1) (by omega) _ _ onN on2 eN e2
+    obtain ⟨onS, eqS⟩ := (el2 ⟨onN, on2, px2, pz2⟩).1 ⟨onN, on2⟩
+    have hst : st (k + 1) = ⟨env.get (i₀ + k * 24 + 6 + 6 + 6 + 4), env.get (i₀ + k * 24 + 6 + 6 + 6 + 5)⟩ := by
+      simp [st]
+    refine ⟨b1, on1, e1, onN, eN, b2, on2, e2, ?_, ?_⟩
+    · rw [hst]; exact onS
+    · rw [hst, eqS, eN, e2, show 2 * (k + 1) = 2 * k + 1 + 1 by ring]; rfl
+  have inv : ∀ k ≤ 127, Gadgets.OnCurve (st k) ∧ toPt (st k) = ladderAcc inp (2 * k) := by
+    intro k
+    induction k with
+    | zero => intro _; exact neg_point_spec hH
+    | succ k ih =>
+      intro hk
+      obtain ⟨ihon, iheq⟩ := ih (by omega)
+      obtain ⟨-, -, -, -, -, -, -, -, h1, h2⟩ := dstep k (by omega) ihon iheq
+      exact ⟨h1, h2⟩
+  obtain ⟨on127, eq127⟩ := inv 127 le_rfl
+  have hM := m254 ⟨br 1 (by omega), bt 1 (by omega)⟩
+  have hM' := m255 ⟨br 0 (by omega), bt 0 (by omega)⟩
+  rw [hrb _ (by omega), htb _ (by omega)] at hM hM'
+  have onM := select_onCurve _ hPL _ _ (hbr ⟨1, by omega⟩) (hbt ⟨1, by omega⟩)
+  have onM' := select_onCurve _ hMI _ _ (hbr ⟨0, by omega⟩) (hbt ⟨0, by omega⟩)
+  rw [← hM] at onM
+  rw [← hM'] at onM'
+  have eM : toPt ⟨env.get (i₀ + 127 * 24 + 1 + 1), env.get (i₀ + 127 * 24 + 1 + 1 + 1 + 1 + 1)⟩ =
+      ladderSel inp 254 := by
+    rw [hM, ladderSel_even inp 254 (by omega) (by decide)]
+  have eM' : toPt ⟨env.get (i₀ + 127 * 24 + 6 + 6 + 1 + 1), env.get (i₀ + 127 * 24 + 6 + 6 + 1 + 1 + 1 + 1 + 1)⟩ =
+      ladderSel inp 255 := by
+    rw [hM', ladderSel_odd inp 255 (by omega) (by decide)]
+  erw [hF] at e254 ⊢
+  simp only [show (127 : ℕ) ≠ 0 from by norm_num, if_false] at e254 ⊢
+  have on127' : Gadgets.OnCurve ⟨env.get (i₀ + (127 - 1) * 24 + 6 + 6 + 6 + 4),
+      env.get (i₀ + (127 - 1) * 24 + 6 + 6 + 6 + 5)⟩ := on127
+  have eq127' : toPt ⟨env.get (i₀ + (127 - 1) * 24 + 6 + 6 + 6 + 4),
+      env.get (i₀ + (127 - 1) * 24 + 6 + 6 + 6 + 5)⟩ = ladderAcc inp 254 := eq127
+  obtain ⟨px, pz⟩ := pre 254 (by omega) _ _ on127' onM eq127' eM
+  obtain ⟨on255, eq255⟩ := (e254 ⟨on127', onM, px, pz⟩).1 ⟨on127', onM⟩
+  have e255' : toPt ⟨env.get (i₀ + 127 * 24 + 6 + 4), env.get (i₀ + 127 * 24 + 6 + 5)⟩ = ladderAcc inp 255 := by
+    rw [eq255, eq127', eM]; rfl
+  have px' : _ := x_ne_of_toPt_ne on255 onM' (by rw [e255', eM']; exact (hsel 255 (by omega)).1)
+    (by rw [e255', eM']; exact (hsel 255 (by omega)).2)
+  refine ⟨fun i => ?_, ⟨br 1 (by omega), bt 1 (by omega)⟩, ⟨on127', onM, px, pz⟩,
+    ⟨br 0 (by omega), bt 0 (by omega)⟩, ⟨on255, onM', px', honT, ?_⟩⟩
+  · obtain ⟨ion, ieq⟩ := inv i.val (by omega)
+    obtain ⟨b1, on1, e1, onN, eN, b2, on2, e2, -, -⟩ := dstep i.val i.isLt ion ieq
+    obtain ⟨px1, pz1⟩ := pre (2 * i.val) (by omega) _ _ ion on1 ieq e1
+    obtain ⟨px2, pz2⟩ := pre (2 * i.val + 1) (by omega) _ _ onN on2 eN e2
+    erw [hF]
+    exact ⟨b1, ⟨ion, on1, px1, pz1⟩, b2, ⟨onN, on2, px2, pz2⟩⟩
+  · rw [hTeq, e255', eM']; rfl
 
 def ladder : GeneralFormalCircuit Fp LadderInput unit where
   main := ladder_main
