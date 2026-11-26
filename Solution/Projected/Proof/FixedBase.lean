@@ -197,11 +197,124 @@ theorem fixedBase_soundness :
   refine ⟨hfin.1, hfin.2.trans (hrec.trans ?_)⟩
   rw [fixedBaseScalar_eq]
 
+/-! ### Completeness (C1b) -/
+
+theorem x_ne_of_toPt_ne {P Q : Point Fp} (hP : Gadgets.OnCurve P) (hQ : Gadgets.OnCurve Q)
+    (h1 : toPt Q ≠ toPt P) (h2 : toPt Q ≠ -toPt P) : Q.x ≠ P.x := by
+  obtain ⟨px, py⟩ := P
+  obtain ⟨qx, qy⟩ := Q
+  intro hx
+  simp only at hx
+  subst hx
+  have hy : qy ^ 2 = py ^ 2 := by
+    have a : qy ^ 2 = qx ^ 3 + curveA * qx + curveB := hQ
+    have b : py ^ 2 = qx ^ 3 + curveA * qx + curveB := hP
+    rw [a, b]
+  rcases sq_eq_sq_iff_eq_or_eq_neg.mp hy with h | h
+  · subst h; exact h1 rfl
+  · subst h
+    apply h2
+    rw [show toPt ⟨qx, -py⟩ = pt qx (-py) hQ from toPt_eq_pt' (x := qx) (y := -py) hQ,
+      show toPt ⟨qx, py⟩ = pt qx py hP from toPt_eq_pt' (x := qx) (y := py) hP]
+    unfold pt
+    rw [WeierstrassCurve.Affine.Point.neg_some]
+    congr 1
+    dsimp [WeierstrassCurve.Affine.negY, W, Baseline.Projected.AffineBridge.W, CurveParameters.toMathlib]
+    ring
+
 theorem fixedBase_completeness :
     GeneralFormalCircuit.Completeness Fp fixedBase_main fixedBase_ProverAssumptions
       (fun _ _ _ => True) := by
-  -- SCAFFOLD-SORRY: proved in C1b (S39)
-  sorry
+  circuit_proof_start [fixedBase_main, fixedBase_ProverAssumptions, fixedBase_Assumptions, affAdd,
+    affAdd_ProverAssumptions, affAdd_Assumptions, affAdd_Spec, muxConst4, muxConst4_Spec,
+    muxConst4_Assumptions]
+  simp only [Circuit.FoldlM.foldlAcc, Vector.getElem_finRange, circuit_norm] at h_env ⊢
+  obtain ⟨⟨hH, hbool⟩, hS1, hS2, hT⟩ := h_assumptions
+  obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h_input
+  obtain ⟨h0, hstep⟩ := h_env
+  have hF : ∀ k : ℕ, ProvableStruct.eval env.toEnvironment (Fin.foldl k (fun (_ : Var Point Fp) (i : Fin k) =>
+      ({ x := var { index := i₀ + 4 + ↑i * 5 + 1 + 2 }, y := var { index := i₀ + 4 + ↑i * 5 + 1 + 3 } } :
+        Var Point Fp)) { x := var { index := i₀ + 2 }, y := var { index := i₀ + 3 } }) =
+      if k = 0 then (⟨env.get (i₀ + 2), env.get (i₀ + 3)⟩ : Point Fp)
+      else ⟨env.get (i₀ + 4 + (k - 1) * 5 + 1 + 2), env.get (i₀ + 4 + (k - 1) * 5 + 1 + 3)⟩ := by
+    intro k
+    cases k with
+    | zero => simp [Fin.foldl_zero, circuit_norm]
+    | succ k => rw [Fin.foldl_succ_last]; simp [circuit_norm]
+  set e := Vector.map (Expression.eval env.toEnvironment) input_var_e with he
+  set H : Point Fp := ⟨Expression.eval env.toEnvironment input_var_h_x,
+    Expression.eval env.toEnvironment input_var_h_y⟩ with hHdef
+  let st : ℕ → Point Fp := fun k => if k = 0 then (⟨env.get (i₀ + 2), env.get (i₀ + 3)⟩ : Point Fp)
+      else ⟨env.get (i₀ + 4 + (k - 1) * 5 + 1 + 2), env.get (i₀ + 4 + (k - 1) * 5 + 1 + 3)⟩
+  have hb : ∀ j (hj : j < 256), IsBool (Expression.eval env.toEnvironment input_var_e[j]) := by
+    intro j hj
+    have := hbool ⟨j, hj⟩
+    simpa [e] using this
+  have he_get : ∀ j (hj : j < 256), e[j] = Expression.eval env.toEnvironment input_var_e[j] := by
+    intro j hj; simp [e]
+  obtain ⟨hon0, hneg0⟩ := negShift_spec
+  have hns : ProvableStruct.eval env.toEnvironment negShiftVar = negShiftVal := by
+    simp only [negShiftVar, negShiftVal, circuit_norm]
+  have hx0 : negShiftVal.x ≠ H.x :=
+    x_ne_of_toPt_ne hH hon0 (fun h => hS1 h.symm) (fun h => hS2 (by rw [h, neg_neg]))
+  rw [hns] at h0 ⊢
+  -- the mux output of step k is the window point
+  have hmux : ∀ k (hk : k < 128), Gadgets.OnCurve ((constTable ⟨k, hk⟩).select
+      (Expression.eval env.toEnvironment input_var_e[2 * k]) (Expression.eval env.toEnvironment input_var_e[2 * k + 1])) ∧
+      toPt ((constTable ⟨k, hk⟩).select (Expression.eval env.toEnvironment input_var_e[2 * k])
+        (Expression.eval env.toEnvironment input_var_e[2 * k + 1])) = fixedBaseWindow e k := by
+    intro k hk
+    obtain ⟨h1, h2⟩ := select_constTable ⟨k, hk⟩ _ _ (hb (2 * k) (by omega)) (hb (2 * k + 1) (by omega))
+    refine ⟨h1, h2.trans ?_⟩
+    rw [fixedBaseWindow_eq e k hk, he_get, he_get]
+  have inv : ∀ k ≤ 128, Gadgets.OnCurve (st k) ∧
+      toPt (st k) = Offset.ep fixedBaseShift (fixedBaseWindow e) (toPt H) k := by
+    intro k
+    induction k with
+    | zero =>
+      intro _
+      obtain ⟨_, hon, heq⟩ := h0 ⟨hH, hon0, hx0⟩ ⟨hH, hon0⟩
+      refine ⟨hon, ?_⟩
+      show toPt ⟨env.get (i₀ + 2), env.get (i₀ + 3)⟩ = _
+      rw [heq, hneg0]
+      simp [Offset.ep, sub_eq_add_neg]
+    | succ k ih =>
+      intro hk
+      obtain ⟨ihon, iheq⟩ := ih (by omega)
+      have t := hstep ⟨k, by omega⟩
+      erw [hF] at t
+      obtain ⟨hM, haff⟩ := t
+      have hM' := hM ⟨hb (2 * k) (by omega), hb (2 * k + 1) (by omega)⟩
+      rw [hM'] at haff
+      obtain ⟨honM, hptM⟩ := hmux k (by omega)
+      have hxk : ((constTable ⟨k, by omega⟩).select (Expression.eval env.toEnvironment input_var_e[2 * k])
+          (Expression.eval env.toEnvironment input_var_e[2 * k + 1])).x ≠ (st k).x := by
+        apply x_ne_of_toPt_ne ihon honM
+        · rw [hptM, iheq]; exact fun h => (hT k (by omega)).1 h.symm
+        · rw [hptM, iheq]; intro h; apply (hT k (by omega)).2; rw [h, neg_neg]
+      obtain ⟨_, hon, heq⟩ := haff ⟨ihon, honM, fun h => hxk (by rw [← congrArg Point.x hM']; exact h)⟩ ⟨ihon, honM⟩
+      have hst : st (k + 1) = ⟨env.get (i₀ + 4 + k * 5 + 1 + 2), env.get (i₀ + 4 + k * 5 + 1 + 3)⟩ := by
+        simp [st]
+      rw [hst]
+      refine ⟨hon, ?_⟩
+      rw [heq]
+      change toPt (st k) + _ = _
+      rw [iheq, hptM]
+      simp only [Offset.ep, Finset.sum_range_succ]
+      abel
+  refine ⟨⟨hH, hon0, hx0⟩, fun i => ?_⟩
+  obtain ⟨ion, ieq⟩ := inv i.val (by omega)
+  obtain ⟨honM, hptM⟩ := hmux i.val i.isLt
+  have hxi : ((constTable i).select (Expression.eval env.toEnvironment input_var_e[2 * ↑i])
+      (Expression.eval env.toEnvironment input_var_e[2 * ↑i + 1])).x ≠ (st i.val).x := by
+    apply x_ne_of_toPt_ne ion honM
+    · rw [hptM, ieq]; exact fun h => (hT i.val i.isLt).1 h.symm
+    · rw [hptM, ieq]; intro h; apply (hT i.val i.isLt).2; rw [h, neg_neg]
+  have hM' := (hstep i).1 ⟨hb (2 * i.val) (by omega), hb (2 * i.val + 1) (by omega)⟩
+  erw [hF]
+  rw [hM']
+  exact ⟨⟨hb (2 * i.val) (by omega), hb (2 * i.val + 1) (by omega)⟩, ion, honM,
+    fun h => hxi (by rw [← congrArg Point.x hM']; exact h)⟩
 
 def fixedBase : GeneralFormalCircuit Fp FixedBaseInput Point where
   main := fixedBase_main
