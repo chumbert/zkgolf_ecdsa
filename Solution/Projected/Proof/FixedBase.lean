@@ -71,10 +71,131 @@ def fixedBase_ProverAssumptions (input : FixedBaseInput Fp) (d : ProverData Fp) 
 def fixedBase_Spec (input : FixedBaseInput Fp) (out : Point Fp) (_ : ProverData Fp) : Prop :=
   Gadgets.OnCurve out ∧ toPt out = toPt input.h + fixedBaseScalar input.e • G
 
+/-! ### Soundness (C1a) -/
+
+theorem toPt_eq_pt' {x y : Fp} (h : Gadgets.OnCurve ⟨x, y⟩) :
+    toPt ⟨x, y⟩ = pt x y h := by
+  rw [toPt, dite_eq_left_of_eq_true (eq_true h)]; rfl
+
+/-- Selecting from the constant table with boolean bits gives the window point. -/
+theorem select_constTable (i : Fin 128) (b0 b1 : Fp) (h0 : IsBool b0) (h1 : IsBool b1) :
+    Gadgets.OnCurve ((constTable i).select b0 b1) ∧
+    toPt ((constTable i).select b0 b1) = ((4 + (b0.val + 2 * b1.val)) * 4 ^ i.val) • G := by
+  have key : ∀ d : Fin 4, Gadgets.OnCurve ⟨tableX i d, tableY i d⟩ ∧
+      toPt ⟨tableX i d, tableY i d⟩ = ((4 + d.val) * 4 ^ i.val) • G := by
+    intro d
+    obtain ⟨h, e⟩ := table_pt i d
+    exact ⟨h, (toPt_eq_pt' (x := tableX i d) (y := tableY i d) h).trans e⟩
+  rcases h0 with rfl | rfl <;> rcases h1 with rfl | rfl
+  · simpa [Table4.select, constTable, ZMod.val_one] using key 0
+  · simpa [Table4.select, constTable, ZMod.val_one] using key 2
+  · simpa [Table4.select, constTable, ZMod.val_one] using key 1
+  · simpa [Table4.select, constTable, ZMod.val_one] using key 3
+
+theorem sum_four_pow (k : ℕ) : ∑ i ∈ Finset.range k, 4 * 4 ^ i = sumPow4 k := by
+  induction k with
+  | zero => rfl
+  | succ k ih => rw [Finset.sum_range_succ, ih, sumPow4, pow_succ]; ring
+
+/-- The constant `−shift` addend is on the curve and equals `−S`. -/
+theorem negShift_spec : Gadgets.OnCurve negShiftVal ∧ toPt negShiftVal = -fixedBaseShift := by
+  obtain ⟨h, e⟩ := shift_pt
+  have hneg : Gadgets.OnCurve negShiftVal := by
+    show (0 - shiftY) ^ 2 = shiftX ^ 3 + curveA * shiftX + curveB
+    have h' : shiftY ^ 2 = shiftX ^ 3 + curveA * shiftX + curveB := h
+    rw [← h']; ring
+  refine ⟨hneg, ?_⟩
+  have hS : fixedBaseShift = pt shiftX shiftY h := by
+    rw [fixedBaseShift, e, sum_four_pow, sumPow4_128]
+  rw [hS, show toPt negShiftVal = pt shiftX (0 - shiftY) hneg from toPt_eq_pt' (x := shiftX) (y := 0 - shiftY) hneg]
+  unfold pt
+  rw [WeierstrassCurve.Affine.Point.neg_some]
+  congr 1
+
+theorem fixedBaseScalar_eq (e : Vector Fp 256) :
+    ∑ i ∈ Finset.range 128, fixedBaseDigit e i * 4 ^ i = fixedBaseScalar e := by
+  have h1 : ∑ i ∈ Finset.range 128, fixedBaseDigit e i * 4 ^ i =
+      ∑ i ∈ Finset.range 128, (ext256 (fun k : Fin 256 => (e[k]).val) (2 * i) +
+        2 * ext256 (fun k : Fin 256 => (e[k]).val) (2 * i + 1)) * 4 ^ i := by
+    refine Finset.sum_congr rfl fun i hi => ?_
+    have hi : i < 128 := Finset.mem_range.mp hi
+    simp [fixedBaseDigit, ext256, show 2 * i + 1 < 256 by omega, show 2 * i < 256 by omega]
+  rw [h1, digits_regroup, fixedBaseScalar, sum_fin_ext]
+
+theorem fixedBaseWindow_eq (e : Vector Fp 256) (k : ℕ) (hk : k < 128) :
+    fixedBaseWindow e k = ((4 + ((e[2 * k]'(by omega)).val + 2 * (e[2 * k + 1]'(by omega)).val)) * 4 ^ k) • G := by
+  simp only [fixedBaseWindow, fixedBaseDigit, dite_eq_left_of_eq_true (eq_true (show 2 * k + 1 < 256 by omega))]
+
 theorem fixedBase_soundness :
     GeneralFormalCircuit.Soundness Fp fixedBase_main fixedBase_Assumptions fixedBase_Spec := by
-  -- SCAFFOLD-SORRY: proved in C1a (S38)
-  sorry
+  circuit_proof_start [fixedBase_main, fixedBase_Spec, fixedBase_Assumptions, affAdd, affAdd_Spec,
+    affAdd_Assumptions, muxConst4, muxConst4_Spec, muxConst4_Assumptions]
+  obtain ⟨hH, hbool⟩ := h_assumptions
+  obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h_input
+  obtain ⟨h0, hstep⟩ := h_holds
+  simp only [Circuit.FoldlM.foldlAcc, Vector.getElem_finRange, circuit_norm] at hstep
+  have hF : ∀ k : ℕ, ProvableStruct.eval env (Fin.foldl k (fun (_ : Var Point Fp) (i : Fin k) =>
+      ({ x := var { index := i₀ + 4 + ↑i * 5 + 1 + 2 }, y := var { index := i₀ + 4 + ↑i * 5 + 1 + 3 } } :
+        Var Point Fp)) { x := var { index := i₀ + 2 }, y := var { index := i₀ + 3 } }) =
+      if k = 0 then (⟨env.get (i₀ + 2), env.get (i₀ + 3)⟩ : Point Fp)
+      else ⟨env.get (i₀ + 4 + (k - 1) * 5 + 1 + 2), env.get (i₀ + 4 + (k - 1) * 5 + 1 + 3)⟩ := by
+    intro k
+    cases k with
+    | zero => simp [Fin.foldl_zero, circuit_norm]
+    | succ k => rw [Fin.foldl_succ_last]; simp [circuit_norm]
+  set e := Vector.map (Expression.eval env) input_var_e with he
+  set H : Point Fp := ⟨Expression.eval env input_var_h_x, Expression.eval env input_var_h_y⟩ with hHdef
+  let st : ℕ → Point Fp := fun k => if k = 0 then (⟨env.get (i₀ + 2), env.get (i₀ + 3)⟩ : Point Fp)
+      else ⟨env.get (i₀ + 4 + (k - 1) * 5 + 1 + 2), env.get (i₀ + 4 + (k - 1) * 5 + 1 + 3)⟩
+  have hb : ∀ j (hj : j < 256), IsBool (Expression.eval env input_var_e[j]) := by
+    intro j hj
+    have := hbool ⟨j, hj⟩
+    simpa [e] using this
+  have he_get : ∀ j (hj : j < 256), e[j] = Expression.eval env input_var_e[j] := by
+    intro j hj; simp [e]
+  have inv : ∀ k ≤ 128, Gadgets.OnCurve (st k) ∧
+      toPt (st k) = Offset.ep fixedBaseShift (fixedBaseWindow e) (toPt H) k := by
+    intro k
+    induction k with
+    | zero =>
+      intro _
+      obtain ⟨hon0, hneg0⟩ := negShift_spec
+      have hns : ProvableStruct.eval env negShiftVar = negShiftVal := by
+        simp only [negShiftVar, negShiftVal, circuit_norm]
+      rw [hns] at h0
+      obtain ⟨_, hon, heq⟩ := h0 ⟨hH, hon0⟩
+      refine ⟨hon, ?_⟩
+      show toPt ⟨env.get (i₀ + 2), env.get (i₀ + 3)⟩ = _
+      rw [heq, hneg0]
+      simp [Offset.ep, sub_eq_add_neg]
+    | succ k ih =>
+      intro hk
+      obtain ⟨ihon, iheq⟩ := ih (by omega)
+      have t := hstep ⟨k, by omega⟩
+      erw [hF] at t
+      obtain ⟨hmux, haff⟩ := t
+      have hM := hmux ⟨hb (2 * k) (by omega), hb (2 * k + 1) (by omega)⟩
+      rw [hM] at haff
+      obtain ⟨honM, hptM⟩ := select_constTable ⟨k, by omega⟩ _ _ (hb (2 * k) (by omega))
+        (hb (2 * k + 1) (by omega))
+      obtain ⟨_, hon, heq⟩ := haff ⟨ihon, honM⟩
+      have hst : st (k + 1) = ⟨env.get (i₀ + 4 + k * 5 + 1 + 2), env.get (i₀ + 4 + k * 5 + 1 + 3)⟩ := by
+        simp [st]
+      rw [hst]
+      refine ⟨hon, ?_⟩
+      rw [heq]
+      change toPt (st k) + _ = _
+      rw [iheq, hptM]
+      simp only [Offset.ep, Finset.sum_range_succ, fixedBaseWindow_eq e k (by omega), he_get]
+      abel
+  have hfin := inv 128 le_rfl
+  have hrec := fixedBase_rec G (toPt H) (fixedBaseDigit e)
+    (Offset.ep fixedBaseShift (fixedBaseWindow e) (toPt H))
+    (by simp [Offset.ep, fixedBaseShift])
+    (fun i hi => by simp only [Offset.ep, Finset.sum_range_succ, fixedBaseWindow, add_assoc])
+  erw [hF]
+  refine ⟨hfin.1, hfin.2.trans (hrec.trans ?_)⟩
+  rw [fixedBaseScalar_eq]
 
 theorem fixedBase_completeness :
     GeneralFormalCircuit.Completeness Fp fixedBase_main fixedBase_ProverAssumptions
