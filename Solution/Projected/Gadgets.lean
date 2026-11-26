@@ -9,6 +9,7 @@ import Baseline.Projected.P256Bridge
 import Baseline.Projected.P256Algebra
 import ECDSA.EcdsaCircuit
 import Baseline.Optimized
+import Solution.Projected.Math.Comparator
 
 /-!
 # Gadgets for the proof-friendly projected ECDSA circuit (plan T0.2, part b)
@@ -1155,13 +1156,157 @@ def ltOrder_Spec (input : LtOrderInput Fp) : Prop :=
 
 theorem ltOrder_soundness :
     FormalAssertion.Soundness Fp ltOrder_main ltOrder_Assumptions ltOrder_Spec := by
-  -- SCAFFOLD-SORRY: proved in G9
-  sorry
+  circuit_proof_start [ltOrder_main, ltOrder_Spec, ltOrder_Assumptions, quotRow, quotRow_Spec]
+  subst h_input
+  have hbridge : ∀ r : ℕ × ℕ, r.1 < 256 →
+      (ProvableStruct.eval env (ltRow input_var_bits r)).missing =
+        Solution.Projected.missing r (fun k : Fin 256 => Expression.eval env input_var_bits[k]) ∧
+      (ProvableStruct.eval env (ltRow input_var_bits r)).sum =
+        Solution.Projected.sum r (fun k : Fin 256 => Expression.eval env input_var_bits[k]) := by
+    intro r hr
+    set b : Fin 256 → Fp := fun k => Expression.eval env input_var_bits[k] with hb_def
+    have hfold : ∀ (l : List ℕ) (g : ℕ → Expression Fp) (a : Expression Fp),
+        Expression.eval env (l.foldl (fun s k => s + g k) a) =
+          Expression.eval env a + (l.map fun k => Expression.eval env (g k)).sum := by
+      intro l
+      induction l with
+      | nil => intro g a; simp
+      | cons x xs ih =>
+        intro g a
+        rw [List.foldl_cons, ih, List.map_cons, List.sum_cons]
+        simp only [circuit_norm]
+        ring
+    have hbit : ∀ k < 256, Expression.eval env input_var_bits[k]! = Solution.Projected.bAt b k := by
+      intro k hk
+      simp [Solution.Projected.bAt, hk, b]
+    constructor
+    · simp only [ltRow, circuit_norm]
+      rw [hfold]
+      have hf : List.filter (fun k => decide (r.1 < k ∧ orderBit k = true)) (List.range 256) =
+          Solution.Projected.onesAbove r.1 := by
+        unfold Solution.Projected.onesAbove
+        congr 1; funext k
+        simp only [orderBit, Solution.Projected.nm1Bit]
+        by_cases h : r.1 < k <;> simp [h]
+      rw [hf]
+      simp only [Solution.Projected.missing, circuit_norm, zero_add]
+      congr 1
+      apply List.map_congr_left
+      intro k hk
+      have hk' := ((Solution.Projected.mem_onesAbove r.1 k).mp hk).1
+      rw [← hbit k hk']
+    · simp only [ltRow, circuit_norm]
+      rw [hfold]
+      simp only [Solution.Projected.sum, Solution.Projected.runPositions, circuit_norm, zero_add]
+      congr 1
+      apply List.map_congr_left
+      intro k hk
+      simp only [List.mem_map, List.mem_range] at hk
+      obtain ⟨j, _, rfl⟩ := hk
+      exact hbit _ (by omega)
+  set b : Fin 256 → Fp := fun k => Expression.eval env input_var_bits[k] with hb_def
+  have hb : ∀ k, b k = 0 ∨ b k = 1 := by
+    intro k
+    have := h_assumptions k
+    simp only [IsBool, Vector.getElem_map] at this
+    exact this
+  have hruns : zeroRunBounds.toList = Solution.Projected.zeroRuns := by decide +kernel
+  have hmem : ∀ i : Fin 34, zeroRunBounds[i] ∈ Solution.Projected.zeroRuns := by
+    intro i; rw [← hruns]; simp
+  have hlt : ∀ i : Fin 34, zeroRunBounds[i].1 < 256 :=
+    fun i => (Solution.Projected.zeroRuns_bounds _ (hmem i)).2
+  have rows : ∀ run ∈ Solution.Projected.zeroRuns,
+      Solution.Projected.missing run b = 0 → Solution.Projected.sum run b = 0 := by
+    intro run hrun
+    rw [← hruns] at hrun
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hrun
+    have hi' : i < 34 := by simpa using hi
+    have h := h_holds ⟨i, hi'⟩
+    have hlt' : (zeroRunBounds[i]'hi').1 < 256 := hlt ⟨i, hi'⟩
+    obtain ⟨hm, hs⟩ := hbridge _ hlt'
+    simp only [Vector.getElem_toList]
+    rw [hm, hs] at h
+    exact h
+  have key := (Solution.Projected.ltOrder_iff b hb).mp
+    (fun run hr => (Optimized.quotient_gate _ _).mpr (rows run hr))
+  simp only [Vector.getElem_map]
+  exact key
 
 theorem ltOrder_completeness :
     FormalAssertion.Completeness Fp ltOrder_main ltOrder_Assumptions ltOrder_Spec := by
-  -- SCAFFOLD-SORRY: proved in G9
-  sorry
+  circuit_proof_start [ltOrder_main, ltOrder_Spec, ltOrder_Assumptions, quotRow,
+    quotRow_ProverAssumptions]
+  subst h_input
+  generalize env.toEnvironment = E at *
+  revert h_spec
+  have hbridge : ∀ r : ℕ × ℕ, r.1 < 256 →
+      (ProvableStruct.eval E (ltRow input_var_bits r)).missing =
+        Solution.Projected.missing r (fun k : Fin 256 => Expression.eval E input_var_bits[k]) ∧
+      (ProvableStruct.eval E (ltRow input_var_bits r)).sum =
+        Solution.Projected.sum r (fun k : Fin 256 => Expression.eval E input_var_bits[k]) := by
+    intro r hr
+    set b : Fin 256 → Fp := fun k => Expression.eval E input_var_bits[k] with hb_def
+    have hfold : ∀ (l : List ℕ) (g : ℕ → Expression Fp) (a : Expression Fp),
+        Expression.eval E (l.foldl (fun s k => s + g k) a) =
+          Expression.eval E a + (l.map fun k => Expression.eval E (g k)).sum := by
+      intro l
+      induction l with
+      | nil => intro g a; simp
+      | cons x xs ih =>
+        intro g a
+        rw [List.foldl_cons, ih, List.map_cons, List.sum_cons]
+        simp only [circuit_norm]
+        ring
+    have hbit : ∀ k < 256, Expression.eval E input_var_bits[k]! = Solution.Projected.bAt b k := by
+      intro k hk
+      simp [Solution.Projected.bAt, hk, b]
+    constructor
+    · simp only [ltRow, circuit_norm]
+      rw [hfold]
+      have hf : List.filter (fun k => decide (r.1 < k ∧ orderBit k = true)) (List.range 256) =
+          Solution.Projected.onesAbove r.1 := by
+        unfold Solution.Projected.onesAbove
+        congr 1; funext k
+        simp only [orderBit, Solution.Projected.nm1Bit]
+        by_cases h : r.1 < k <;> simp [h]
+      rw [hf]
+      simp only [Solution.Projected.missing, circuit_norm, zero_add]
+      congr 1
+      apply List.map_congr_left
+      intro k hk
+      have hk' := ((Solution.Projected.mem_onesAbove r.1 k).mp hk).1
+      rw [← hbit k hk']
+    · simp only [ltRow, circuit_norm]
+      rw [hfold]
+      simp only [Solution.Projected.sum, Solution.Projected.runPositions, circuit_norm, zero_add]
+      congr 1
+      apply List.map_congr_left
+      intro k hk
+      simp only [List.mem_map, List.mem_range] at hk
+      obtain ⟨j, _, rfl⟩ := hk
+      exact hbit _ (by omega)
+  set b : Fin 256 → Fp := fun k => Expression.eval E input_var_bits[k] with hb_def
+  have hb : ∀ k, b k = 0 ∨ b k = 1 := by
+    intro k
+    have := h_assumptions k
+    simp only [IsBool, Vector.getElem_map] at this
+    exact this
+  have hruns : zeroRunBounds.toList = Solution.Projected.zeroRuns := by decide +kernel
+  have hmem : ∀ i : Fin 34, zeroRunBounds[i] ∈ Solution.Projected.zeroRuns := by
+    intro i; rw [← hruns]; simp
+  have hlt : ∀ i : Fin 34, zeroRunBounds[i].1 < 256 :=
+    fun i => (Solution.Projected.zeroRuns_bounds _ (hmem i)).2
+  intro h_spec
+  have hspec : (∑ k : Fin 256, (b k).val * 2 ^ k.val) ≤ Challenge.Specs.ECDSAP256.n - 1 := by
+    simp only [Vector.getElem_map] at h_spec
+    exact h_spec
+  have rows := (Solution.Projected.ltOrder_iff b hb).mpr hspec
+  intro i
+  have hlt' : (zeroRunBounds[i.val]'i.isLt).1 < 256 := hlt i
+  have hmem' : (zeroRunBounds[i.val]'i.isLt) ∈ Solution.Projected.zeroRuns := hmem i
+  obtain ⟨hm, hs⟩ := hbridge _ hlt'
+  rw [hm, hs]
+  exact (Optimized.quotient_gate _ _).mp (rows _ hmem')
 
 def ltOrder : FormalAssertion Fp LtOrderInput where
   main := ltOrder_main
