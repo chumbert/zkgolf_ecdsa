@@ -214,17 +214,144 @@ theorem exists_good {m : ℕ} (hm : m < N_H) (coeff : Fin m → ℤ)
     convert hi using 2
     simp
 
-/-- good_implies_nonexceptional: Good implies all catalogue conditions.
+/-! ## The exception catalogue (plan M3, `docs/projected-exceptions.md`)
 
-For the projected ECDSA circuit, the catalogue has 1032 conditions of the form
-a•H ≠ B where a ∈ {±1, ±2, ±3, ±4} and B is independent of H.
+Group-level closed forms (M6, `Math/Ladder.lean`) with `H` the offset:
+`ep i = H − S + Σ_{l<i} Tfb l` (fixed base), `acc j = C j − (−1)^j • H` (ladder),
+`Toff j = X j ± 3H` (alternating offset table). `NonExceptional` lists the 1032 conditions of the
+catalogue; each is `a • H ≠ B` with `a ∈ {±1, ±2, ±3, ±4}` and `B` independent of `H`. -/
 
-The Good predicate with the right coeff and target captures all these conditions.
-This theorem is the key to proving completeness: if Good holds, then none of the
-exceptional cases in the witness generation occur. -/
-theorem good_implies_nonexceptional {m : ℕ} {coeff : Fin m → ℤ} {target : Fin m → Point W}
-    (hgood : Good coeff target c) :
-    ∀ k : Fin m, coeff k • ((c : ℤ) • G) ≠ target k := 
-  hgood
+namespace Offset
+
+variable (Q R Sh S : Point W) (Tfb X C : ℕ → Point W)
+
+def ep (H : Point W) (i : ℕ) : Point W := H - S + ∑ l ∈ Finset.range i, Tfb l
+def acc (H : Point W) (j : ℕ) : Point W := C j - ((-1 : ℤ) ^ j) • H
+def Toff (H : Point W) (j : ℕ) : Point W := X j + (if Even j then 3 • H else -(3 • H))
+
+def NonExceptional (H : Point W) : Prop :=
+  (H ≠ Sh ∧ H ≠ -Sh) ∧
+  (∀ i < 128, ep S Tfb H i ≠ Tfb i ∧ ep S Tfb H i ≠ -Tfb i) ∧
+  (3 • H ≠ 0 ∧ 3 • H ≠ Q ∧ 3 • H ≠ -Q ∧ 3 • H ≠ R ∧ 3 • H ≠ -R ∧ 3 • H ≠ Q + R ∧ 3 • H ≠ -(Q + R)) ∧
+  (∀ j < 256, Toff X H j ≠ acc C H j ∧ Toff X H j ≠ -acc C H j) ∧
+  (∀ j < 255, acc C H (j + 1) ≠ 0)
+
+/-- Sum of the fixed-base windows before `i`. -/
+def P (i : ℕ) : Point W := ∑ l ∈ Finset.range i, Tfb l
+
+def sgn (j : ℕ) : ℤ := if Even j then 1 else -1
+
+def catalogue : List (ℤ × Point W) :=
+  [(1, Sh), (-1, Sh)] ++
+  (List.range 128).flatMap (fun i => [(1, S - P Tfb i + Tfb i), (1, S - P Tfb i - Tfb i)]) ++
+  [(3, 0), (3, Q), (-3, Q), (3, R), (-3, R), (3, Q + R), (-3, Q + R)] ++
+  (List.range 256).flatMap (fun j => [(4 * sgn j, C j - X j), (2 * sgn j, -(C j) - X j)]) ++
+  (List.range 255).map (fun j => (-sgn j, C (j + 1)))
+
+theorem catalogue_length : (catalogue Q R Sh S Tfb X C).length = 1032 := by
+  simp [catalogue, List.length_flatMap]
+
+theorem catalogue_coeff : ∀ p ∈ catalogue Q R Sh S Tfb X C, p.1 ≠ 0 ∧ p.1.natAbs ≤ 4 := by
+  intro p hp
+  simp only [catalogue, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map,
+    List.mem_range, List.not_mem_nil, or_false] at hp
+  rcases hp with ((((h | h) | ⟨i, _, h | h⟩) | h) | ⟨j, _, h | h⟩) | ⟨j, _, rfl⟩ <;>
+    (try subst h) <;> (try (rcases h with h | h | h | h | h | h | h <;> subst h)) <;>
+    simp [sgn] <;> split_ifs <;> simp
+
+theorem zsmul_three (H : Point W) : (3 : ℤ) • H = 3 • H := by
+  rw [show (3 : ℤ) = ((3 : ℕ) : ℤ) from rfl, natCast_zsmul]
+
+theorem nonexceptional_of_catalogue (H : Point W)
+    (hall : ∀ p ∈ catalogue Q R Sh S Tfb X C, p.1 • H ≠ p.2) :
+    NonExceptional Q R Sh S Tfb X C H := by
+  have mem1 : ∀ p ∈ [((1 : ℤ), Sh), (-1, Sh)], p ∈ catalogue Q R Sh S Tfb X C := by
+    intro p hp; simp only [catalogue, List.mem_append]; exact Or.inl (Or.inl (Or.inl (Or.inl hp)))
+  have mem2 : ∀ i < 128, ∀ p ∈ [((1 : ℤ), S - P Tfb i + Tfb i), (1, S - P Tfb i - Tfb i)],
+      p ∈ catalogue Q R Sh S Tfb X C := by
+    intro i hi p hp; simp only [catalogue, List.mem_append]
+    exact Or.inl (Or.inl (Or.inl (Or.inr (List.mem_flatMap.mpr ⟨i, List.mem_range.mpr hi, hp⟩))))
+  have mem3 : ∀ p ∈ [((3 : ℤ), (0 : Point W)), (3, Q), (-3, Q), (3, R), (-3, R), (3, Q + R), (-3, Q + R)],
+      p ∈ catalogue Q R Sh S Tfb X C := by
+    intro p hp; simp only [catalogue, List.mem_append]; exact Or.inl (Or.inl (Or.inr hp))
+  have mem4 : ∀ j < 256, ∀ p ∈ [(4 * sgn j, C j - X j), (2 * sgn j, -(C j) - X j)],
+      p ∈ catalogue Q R Sh S Tfb X C := by
+    intro j hj p hp; simp only [catalogue, List.mem_append]
+    exact Or.inl (Or.inr (List.mem_flatMap.mpr ⟨j, List.mem_range.mpr hj, hp⟩))
+  have mem5 : ∀ j < 255, (-sgn j, C (j + 1)) ∈ catalogue Q R Sh S Tfb X C := by
+    intro j hj; simp only [catalogue, List.mem_append]
+    exact Or.inr (List.mem_map.mpr ⟨j, List.mem_range.mpr hj, rfl⟩)
+  refine ⟨⟨?_, ?_⟩, ?_, ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+  · intro h; apply hall ((1 : ℤ), Sh) (mem1 _ (by simp)); simp [h]
+  · intro h; apply hall ((-1 : ℤ), Sh) (mem1 _ (by simp)); simp [h]
+  · intro i hi
+    constructor
+    · intro h; apply hall ((1 : ℤ), S - P Tfb i + Tfb i) (mem2 i hi _ (by simp)); simp only [one_smul]
+      rw [← h]; simp only [ep, P]; abel
+    · intro h; apply hall ((1 : ℤ), S - P Tfb i - Tfb i) (mem2 i hi _ (by simp)); simp only [one_smul]
+      rw [show S - P Tfb i - Tfb i = S - P Tfb i + -Tfb i by abel, ← h]; simp only [ep, P]; abel
+  · intro h; apply hall ((3 : ℤ), (0 : Point W)) (mem3 _ (by simp)); simp only [zsmul_three]; exact h
+  · intro h; apply hall ((3 : ℤ), Q) (mem3 _ (by simp)); simp only [zsmul_three]; exact h
+  · intro h; apply hall ((-3 : ℤ), Q) (mem3 _ (by simp)); simp only [neg_zsmul, zsmul_three, h, neg_neg]
+  · intro h; apply hall ((3 : ℤ), R) (mem3 _ (by simp)); simp only [zsmul_three]; exact h
+  · intro h; apply hall ((-3 : ℤ), R) (mem3 _ (by simp)); simp only [neg_zsmul, zsmul_three, h, neg_neg]
+  · intro h; apply hall ((3 : ℤ), Q + R) (mem3 _ (by simp)); simp only [zsmul_three]; exact h
+  · intro h; apply hall ((-3 : ℤ), Q + R) (mem3 _ (by simp)); simp only [neg_zsmul, zsmul_three, h, neg_neg]
+  · intro j hj
+    have h4 := hall (4 * sgn j, C j - X j) (mem4 j hj _ (by simp))
+    have h2 := hall (2 * sgn j, -(C j) - X j) (mem4 j hj _ (by simp))
+    simp only at h4 h2
+    by_cases he : Even j
+    · have hp : ((-1 : ℤ) ^ j) = 1 := he.neg_one_pow
+      have hs : sgn j = 1 := by simp [sgn, he]
+      simp only [Toff, acc, hp, hs, he, ite_true, one_zsmul, mul_one] at h4 h2 ⊢
+      constructor
+      · intro h; apply h4
+        rw [show C j = X j + 3 • H + H by rw [h]; abel]; module
+      · intro h; apply h2
+        rw [show C j = -(X j + 3 • H) + H by rw [neg_eq_iff_eq_neg.mpr h]; abel]; module
+    · have ho : Odd j := Nat.not_even_iff_odd.mp he
+      have hp : ((-1 : ℤ) ^ j) = -1 := ho.neg_one_pow
+      have hs : sgn j = -1 := by simp [sgn, he]
+      simp only [Toff, acc, hp, hs, he, ite_false, neg_one_zsmul, sub_neg_eq_add] at h4 h2 ⊢
+      constructor
+      · intro h; apply h4
+        rw [show C j = X j + -(3 • H) - H by rw [h]; abel]; module
+      · intro h; apply h2
+        rw [show C j = -(X j + -(3 • H)) - H by rw [neg_eq_iff_eq_neg.mpr h]; abel]; module
+  · intro j hj h
+    apply hall _ (mem5 j hj)
+    simp only [acc] at h
+    have hC : C (j + 1) = ((-1 : ℤ) ^ (j + 1)) • H := sub_eq_zero.mp h
+    rw [hC]
+    by_cases he : Even j
+    · have : ¬ Even (j + 1) := Nat.not_even_iff_odd.mpr (Even.add_one he)
+      simp [sgn, he, (Nat.not_even_iff_odd.mp this).neg_one_pow]
+    · have : Even (j + 1) := (Nat.not_even_iff_odd.mp he).add_one
+      simp [sgn, he, this.neg_one_pow]
+
+end Offset
+
+open Offset in
+/-- Plan M3: `Good` for the catalogue implies every non-exceptionality condition with `H = c • G`. -/
+theorem good_implies_nonexceptional (Q R Sh S : Point W) (Tfb X C : ℕ → Point W) (c : ℕ) :
+    Good (fun k => ((catalogue Q R Sh S Tfb X C).get k).1)
+      (fun k => ((catalogue Q R Sh S Tfb X C).get k).2) c →
+    NonExceptional Q R Sh S Tfb X C ((c : ℤ) • G) := by
+  intro hg
+  apply nonexceptional_of_catalogue
+  intro p hp
+  obtain ⟨k, rfl⟩ := List.get_of_mem hp
+  exact hg k
+
+open Offset in
+/-- Plan M3: some offset `c ∈ [1, N_H]` avoids every exceptional case. -/
+theorem exists_nonexceptional (Q R Sh S : Point W) (Tfb X C : ℕ → Point W) :
+    ∃ c : ℕ, 1 ≤ c ∧ c ≤ N_H ∧ NonExceptional Q R Sh S Tfb X C ((c : ℤ) • G) := by
+  have hm : (catalogue Q R Sh S Tfb X C).length < N_H := by
+    rw [catalogue_length]; unfold N_H; omega
+  obtain ⟨c, hc1, hc2, hg⟩ := exists_good hm _
+    (fun k => catalogue_coeff Q R Sh S Tfb X C _ (List.get_mem _ k)) _
+  exact ⟨c, hc1, hc2, good_implies_nonexceptional Q R Sh S Tfb X C c hg⟩
 
 end Solution.Projected
