@@ -1,6 +1,7 @@
 import Solution.Projected.Types
 import Solution.Projected.Gadgets
 import Solution.Projected.Constants
+import Solution.Projected.Proof.FixedBase
 import Clean.Circuit.Loops
 import Clean.Circuit.Subcircuit
 import Challenge.Instances.ECDSA_P256_Projected.Interface
@@ -93,16 +94,9 @@ def main (input : Var Input Fp) : Circuit Fp (Var unit Fp) := do
   Gadgets.ltOrder tLtInput
   
   -- ===== Fixed base via foldlRange =====
-  let negShift : Var Point Fp := { x := .const shiftX, y := .const 0 - .const shiftY }
-  let ep0 ← Gadgets.affAdd { P := h_point, Q := negShift }
-  
-  let ep ← Circuit.foldlRange 128 ep0 fun ep i => do
-    let muxInput : Var MuxConst4Input Fp := { 
-      b0 := bits[2 * i.val].e,
-      b1 := bits[2 * i.val + 1].e }
-    let t ← Gadgets.muxConst4 i muxInput
-    Gadgets.affAdd { P := ep, Q := t }
-  
+  -- bundled (Proof/FixedBase.lean): affAdd with −shift, then 128 windowed affAdds; same operations
+  let ep ← fixedBase { h := h_point, e := Vector.map (fun b => b.e) bits }
+
   -- ===== Offsets =====
   let hh ← Gadgets.affDouble h_point
   let hhh ← Gadgets.affAdd { P := hh, Q := h_point }
