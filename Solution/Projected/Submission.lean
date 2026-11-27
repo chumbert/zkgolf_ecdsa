@@ -1,0 +1,67 @@
+/- Solution/Projected/Submission.lean — fills the template for the projected ECDSA instance.
+
+This file imports only Solution.Projected modules and fills every slot of
+Challenge/Instances/ECDSA_P256_Projected/Challenge.lean with the actual
+implementations. The only sorry is for computableWitness (trusted statement
+false for hint-reading circuits). -/
+import Solution.Projected.Hint
+import Solution.Projected.Circuit
+import Solution.Projected.Proof.Soundness
+import Solution.Projected.Proof.Completeness
+import Solution.Projected.Proof.Cost
+import Solution.Projected.Proof.R1CS
+import Solution.Projected.Proof.IR
+import Solution.Projected.Proof.Channels
+import Challenge.Instances.ECDSA_P256_Projected.Cost
+
+namespace Solution.ECDSA_P256_Projected
+
+open Challenge.Instances.ECDSA_P256_Projected.Interface
+
+noncomputable def honestHint : Input (F circuitPrime) → ProverHint (F circuitPrime) :=
+  Solution.Projected.honestHint
+
+def ProverAssumptions := ProverAssumptionsWith honestHint
+
+def main : Var Input (F circuitPrime) → Circuit (F circuitPrime) (Var Output (F circuitPrime)) :=
+  Solution.Projected.main
+
+instance elaborated : ElaboratedCircuit (F circuitPrime) Input Output main :=
+  Solution.Projected.elaborated
+
+theorem soundness : GeneralFormalCircuit.Soundness (F circuitPrime) main Assumptions Spec :=
+  Solution.Projected.soundness
+
+theorem completeness : GeneralFormalCircuit.Completeness (F circuitPrime) main ProverAssumptions ProverSpec :=
+  Solution.Projected.completeness
+
+theorem mainCost : Challenge.CostR1CS.circuitCost main ⟨allocations, constraints⟩ :=
+  Solution.Projected.mainCost
+
+theorem isR1CS : Challenge.CostR1CS.isR1CS main := Solution.Projected.isR1CS
+
+theorem witgenIsIR : Challenge.WitgenIR.witgenIsIR main := Solution.Projected.witgenIsIR
+
+theorem requirementsChannelsLawful : ∀ input offset,
+  ((main input).operations offset).RequirementsChannelsLawful
+    elaborated.channelsWithGuarantees [] :=
+  Solution.Projected.requirementsChannelsLawful
+
+/-- OPEN (S51): trusted statement false for hint-reading circuits; see .lean-agent/S51-check/verdict.txt -/
+theorem computableWitness : ∀ n input,
+  ProverEnvironment.OnlyAccessedBelow n (fun env : ProverEnvironment (F circuitPrime) => eval env input) →
+  Circuit.ComputableWitnesses (main input) n := by sorry
+
+def formalCircuit : GeneralFormalCircuit (F circuitPrime) Input Output :=
+  {
+    main := main
+    requirementsChannelsLawful := requirementsChannelsLawful
+    Assumptions := Assumptions
+    Spec := Spec
+    ProverAssumptions := ProverAssumptions
+    ProverSpec := ProverSpec
+    soundness := soundness
+    completeness := completeness
+  }
+
+end Solution.ECDSA_P256_Projected
