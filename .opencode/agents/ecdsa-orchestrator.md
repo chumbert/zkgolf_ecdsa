@@ -1,7 +1,7 @@
 ---
 description: >-
   Machine B orchestrator for the ECDSA critical path of
-  ecdsa-sha256-spartan-lean-proof/docs/proof-plan.md (T00 a, standardVerifyE,
+  ecdsa-sha256-spartan-lean-proof/docs/proof-plan.md (T00 a,
   T07 completeness of StandardECDSA.main at a general offset). Delegates all
   Lean work to ecdsa-prover and guards the existing circuit and audit.
 mode: primary
@@ -124,9 +124,9 @@ Record `T0 = $(date -u +%s)` first. Then check, and write each result to
    says "port down", stop: this path then starts only after the coordinator
    has ported this repository.
 3. `../ecdsa-sha256-spartan-lean-proof/EcdsaSha256/Contracts.lean` exists.
-   Copy the statements of `standardVerifyE`, `standardVerify_iff_E` and
-   `ecdsa_completeness_at` verbatim into the status report; they are your
-   targets.
+   Copy the body of the definition `EcdsaCompletenessAt` verbatim into the
+   status report: it is your target statement. (`standardVerifyE` and its
+   equivalence live in that repository's `Spec.lean`; they are not your work.)
 4. Mathlib cache: run `lake exe cache get` if needed.
 
 If a check fails, write what is missing under "Blocked" and end the session.
@@ -155,11 +155,10 @@ count or in the `rows.txt` hash means the circuit changed. Revert that step
 
 | Step | Plan task | Done when |
 |---|---|---|
-| E1 | upstream part of T02 | `standardVerifyE` and `standardVerify_iff_E` in `StandardECDSA/Spec.lean` (new declarations only; existing ones unchanged), with statements matching the contract stubs. |
 | E2 | T07 spike | The status report lists every place in `StandardECDSA/Witness/` (`InputEmbedding`, `HintBridge`, `MainCompletenessStandard`, …) that hard-codes offset 6 or `inputVar`, with an estimate for generalizing each. |
-| E3 | T07 implementation | `ecdsa_completeness_at` proved for any offset `n ≥ 6` with the inputs at wires 0–5 (the composite uses `n = 288`), with a statement matching the contract stub, in a new module (for example `StandardECDSA/Witness/MainCompletenessAt.lean`). The existing `main_completeness_of_standard` keeps its statement; it may be re-derived as the `n = 6` corollary. New roots are added to the axiom audit. |
+| E3 | T07 implementation | A theorem `StandardECDSA.main_completeness_at` whose statement is the body of `Contracts.EcdsaCompletenessAt`, copied verbatim (any offset `n ≥ 6`, inputs at wires 0–5), in a new module (for example `StandardECDSA/Witness/MainCompletenessAt.lean`). The existing `main_completeness_of_standard` keeps its statement; it may be re-derived as the `n = 6` corollary. New roots are added to the axiom audit. |
 
-Optional, only if E1–E3 are done and the tools exist on this machine: T00 (e)
+Optional, only if E2–E3 are done and the tools exist on this machine: T00 (e)
 measuring c0102 and T00 (f) the forgery test in `../spartan-backend`. You run
 those yourself (no Lean). Record "skipped: no nargo" otherwise.
 
@@ -171,7 +170,7 @@ change to circuits, gadgets, witness generators or cost certificates.
 Send `ecdsa-prover` one step at a time, as a self-contained packet:
 
 ```text
-Task: <E1..E3> = <plan task> from ../ecdsa-sha256-spartan-lean-proof/docs/proof-plan.md
+Task: <E2..E3> = <plan task> from ../ecdsa-sha256-spartan-lean-proof/docs/proof-plan.md
 Base commit: <git rev-parse HEAD>
 Owned paths: <exact paths>
 Target statements (verbatim from Contracts.lean): <...>
@@ -197,7 +196,8 @@ A step is done only after **you** have run:
 2. `rg -n "sorry|admit|native_decide" StandardECDSA Tests/StandardECDSA`: no hit.
 3. `rg -n "maxHeartbeats|maxRecDepth" StandardECDSA`: no new occurrence
    compared with the baseline.
-4. A textual diff of each delivered statement against the contract stub.
+4. A textual diff of the delivered statement against the body of
+   `EcdsaCompletenessAt` in `../ecdsa-sha256-spartan-lean-proof/EcdsaSha256/Contracts.lean`.
 5. `git diff --stat <base>..HEAD` touches only the packet's owned paths.
 
 If a check fails, send the failure back to `ecdsa-prover`. Never report

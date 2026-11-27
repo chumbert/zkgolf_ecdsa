@@ -1,31 +1,30 @@
 # Status report — ECDSA path (Agent B, machine B)
 
 - T0 (startup epoch): 1795787970 (2026-11-27 UTC)
-- Last update: 1795787970
-- HEAD: 394c5668bacf50c7f233327324b7d78b31cdb67d
-- Branch: `ecdsa-sha256-spartan-base` (expected: `agents/ecdsa-path`)
-- Wall since T0: 0s (startup checks only)
+- Last update: 1795788240
+- HEAD: 59d69119845ac0dea828db5c85ba32aeb432a553
+- Branch: `ecdsa-sha256-spartan-base` (coordinator decision 2026-11-27: Agent B works directly on this branch; plan §6 and this agent file updated accordingly — no `agents/ecdsa-path` branch)
+- Wall since T0: ~4 min (startup checks only)
 
-## Startup checks (§0 of .opencode/agents/ecdsa-orchestrator.md)
+## Startup checks (§0 of .opencode/agents/ecdsa-orchestrator.md, updated wording)
 
 | # | Check | Result |
 |---|---|---|
-| 1 | Branch `agents/ecdsa-path` from `ecdsa-sha256-spartan-base`, `394c566` ancestor of HEAD | **FAIL** — HEAD is `394c566` on `ecdsa-sha256-spartan-base`; branch `agents/ecdsa-path` does not exist. `394c566` is trivially an ancestor. Exporter files `StandardECDSA/Export.lean`, `StandardECDSA/ExportSound.lean` present on this commit. |
-| 2 | `lean-toolchain` = `leanprover/lean4:v4.34.0` | PASS (`leanprover/lean4:v4.34.0`). **But** `../ecdsa-sha256-spartan-lean-proof/docs/toolchain-decision.md` is missing, so "port up" cannot be confirmed. |
-| 3 | `../ecdsa-sha256-spartan-lean-proof/EcdsaSha256/Contracts.lean` exists with `standardVerifyE`, `standardVerify_iff_E`, `ecdsa_completeness_at` | **FAIL** — file does not exist. Sibling repo currently contains only `docs/proof-plan.md`, `vendor/`, `.opencode/agents/`. |
-| 4 | Mathlib cache | `.lake` populated (10G, packages incl. `clean`); `lake exe cache get` not re-run because checks 1–3 already fail. |
+| 1 | Current branch `ecdsa-sha256-spartan-base`, `394c566` ancestor of HEAD | **PASS** — branch `ecdsa-sha256-spartan-base`, HEAD `59d6911` ("Add opencode agents"), `git merge-base --is-ancestor 394c566 HEAD` OK. Exporter `StandardECDSA/Export.lean`, `StandardECDSA/ExportSound.lean` present, untouched. |
+| 2 | `lean-toolchain` = `leanprover/lean4:v4.34.0`; decision "port up" per `../ecdsa-sha256-spartan-lean-proof/docs/toolchain-decision.md` | toolchain PASS (`leanprover/lean4:v4.34.0`). **Decision doc still missing** in the sibling repo, so "port up" is not yet confirmed in writing. |
+| 3 | `../ecdsa-sha256-spartan-lean-proof/EcdsaSha256/Contracts.lean` exists with `standardVerifyE`, `standardVerify_iff_E`, `ecdsa_completeness_at` | **FAIL** — `EcdsaSha256/` does not exist yet in the sibling repo (working tree there has uncommitted edits to `docs/proof-plan.md`, `.opencode/agents/sha-orchestrator.md`, `vendor/zkgolf-sha256/README.md`; coordinator mid-gate). Target statements therefore not yet copied below. |
+| 4 | Mathlib cache | `.lake` populated (10G, packages incl. `clean`); `lake exe cache get` not re-run. |
 
 ## Blocked
 
-The coordinator gate (proof-plan §6, items 1–4) is not done on this machine:
+Remaining coordinator gate items (proof-plan §6), both in the sibling repo which this agent must not edit:
 
-1. Branch `agents/ecdsa-path` has not been created from `ecdsa-sha256-spartan-base` (the launch table in proof-plan §6 expects the session to run on that branch).
-2. `ecdsa-sha256-spartan-lean-proof/docs/toolchain-decision.md` is missing (decides "port up" vs "port down"; orchestrator must stop if it says "port down", and per plan §6 it is written by the human coordinator before launch).
-3. `ecdsa-sha256-spartan-lean-proof/EcdsaSha256/Contracts.lean` is missing (frozen interface stubs for `standardVerifyE`, `standardVerify_iff_E`, `ecdsa_completeness_at`; also coordinator gate item 4).
+1. `ecdsa-sha256-spartan-lean-proof/docs/toolchain-decision.md` — must record "port up" (if "port down", this path stops until the repo is ported).
+2. `ecdsa-sha256-spartan-lean-proof/EcdsaSha256/Contracts.lean` — frozen stubs for `standardVerifyE`, `standardVerify_iff_E`, `ecdsa_completeness_at` (sketch in proof-plan §6).
 
-Per §0: session ends at startup until the coordinator completes the gate and relaunches on `agents/ecdsa-path`.
+Per §0, the session holds at the gate until both files land; then §1 baseline invariant suite runs before any prover round.
 
 ## Notes
 
 - The running session's loaded agent config references `./prompts/lean-orchestrator.txt`, which does not exist in this repo; the operative role definition is `.opencode/agents/ecdsa-orchestrator.md` (mode primary, only `ecdsa-prover` spawnable, edits restricted to this file). Flagging the mismatch for the human.
-- Baseline invariant suite (§1) not run yet — not meaningful until the branch exists.
+- Baseline invariant suite (§1) not run yet.

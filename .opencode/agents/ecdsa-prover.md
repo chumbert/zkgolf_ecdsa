@@ -1,7 +1,6 @@
 ---
 description: >-
-  Lean 4 prover for the ECDSA path (machine B): adds standardVerifyE and
-  proves completeness of the existing StandardECDSA circuit at a general
+  Lean 4 prover for the ECDSA path (machine B): proves completeness of the existing StandardECDSA circuit at a general
   offset, without changing the circuit. Spawned only by ecdsa-orchestrator.
 mode: subagent
 model: mistral/zai-glm-5-3-flash#high
@@ -109,8 +108,7 @@ with no errors, no `sorry`, and no new axioms.
   completeness (`main_completeness_of_standard`, at `main inputVar`, offset 6),
   and cost, R1CS, IR and causality certificates. The honest prover reads 772
   hint cells (`Witness/Seed.lean`, `Witness/HintBridge.lean`).
-- Your targets are the statements of `standardVerifyE`,
-  `standardVerify_iff_E` and `ecdsa_completeness_at` in
+- Your target is the body of the definition `EcdsaCompletenessAt` in
   `../ecdsa-sha256-spartan-lean-proof/EcdsaSha256/Contracts.lean`, as quoted
   in your packet. The composite circuit places `StandardECDSA.main` at offset
   288, with its six inputs still at wires 0–5.
