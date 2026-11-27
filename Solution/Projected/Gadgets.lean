@@ -214,10 +214,15 @@ theorem bit3_soundness (i : ℕ) :
   circuit_proof_start [bit3_main, bit3_Spec, assertBool, assertBool_Spec]
   simp_all
 
+/-- The honest outputs are the hint rows (needed by the parent's completeness: `IsBool` alone does not
+determine the recomposed values). -/
+def bit3_ProverSpec (i : ℕ) (_ : Unit) (out : Bit3 Fp) (h : ProverHint Fp) : Prop :=
+  out.e = hintVal h (11 + 3 * i) ∧ out.r = hintVal h (12 + 3 * i) ∧ out.t = hintVal h (13 + 3 * i)
+
 theorem bit3_completeness (i : ℕ) :
     GeneralFormalCircuit.Completeness Fp (bit3_main i) (bit3_ProverAssumptions i)
-      (fun _ _ _ => True) := by
-  circuit_proof_start [bit3_main, bit3_ProverAssumptions, assertBool, assertBool_Spec,
+      (bit3_ProverSpec i) := by
+  circuit_proof_start [bit3_main, bit3_ProverAssumptions, bit3_ProverSpec, assertBool, assertBool_Spec,
     hintExpr, hintVal]
   simp_all
 
@@ -226,6 +231,7 @@ def bit3 (i : ℕ) : GeneralFormalCircuit Fp unit Bit3 where
   elaborated := bit3_elaborated i
   Spec := bit3_Spec
   ProverAssumptions := bit3_ProverAssumptions i
+  ProverSpec := bit3_ProverSpec i
   soundness := bit3_soundness i
   completeness := bit3_completeness i
 
