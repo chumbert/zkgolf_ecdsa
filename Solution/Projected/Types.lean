@@ -17,8 +17,107 @@ structure Point (F : Type) where
   y : F
   deriving ProvableStruct, Repr, Inhabited
 
+/-! ## Provable input and state types (T0.2/S1)
+
+Gadget inputs are `ProvableStruct`s themselves, so each gadget can be invoked as
+a Clean formal circuit (`GeneralFormalCircuit` / `FormalCircuit` /
+`FormalAssertion`) through `subcircuit` / `subcircuitWithAssertion` / `assertion`.
+Where several gadgets share a shape, one structure is reused. The loop state for
+the fixed-base (`foldlRange 128`) and ladder (`foldlRange 127`) folds is a
+single `Point F`, which is itself a `ProvableStruct`. -/
+
+/-- Two Boolean selector bits. -/
+structure Bits2 (F : Type) where
+  b0 : F
+  b1 : F
+  deriving ProvableStruct
+
+/-- Three Boolean wires: the output of the packed bit gadget (`bit3`). -/
+structure BoolTriple (F : Type) where
+  b0 : F
+  b1 : F
+  b2 : F
+  deriving ProvableStruct
+
 /-- A four-entry table of points (fixed-base window or offset table). -/
-abbrev Table4 (F : Type) := Fin 4 → Point F
+structure Table4 (F : Type) where
+  p0 : Point F
+  p1 : Point F
+  p2 : Point F
+  p3 : Point F
+  deriving ProvableStruct, Repr, Inhabited
+
+/-- Two affine points: input of `affAdd` and of the ELM gadgets. -/
+structure TwoPoints (F : Type) where
+  p : Point F
+  q : Point F
+  deriving ProvableStruct
+
+/-- Three affine points: input of the final `elmTo` assertion. -/
+structure ThreePoints (F : Type) where
+  p : Point F
+  q : Point F
+  target : Point F
+  deriving ProvableStruct
+
+/-- Four-way variable-point mux: two Boolean selectors and the four entries. -/
+structure Mux4Input (F : Type) where
+  bits : Bits2 F
+  p0 : Point F
+  p1 : Point F
+  p2 : Point F
+  p3 : Point F
+  deriving ProvableStruct
+
+/-- Original Longfellow table assertion: the two public points plus the four
+precomputed sums (`pre`: 8 field elements, taken as 4 points). -/
+structure OriginalTableInput (F : Type) where
+  q : Point F
+  r : Point F
+  pre : Table4 F
+  deriving ProvableStruct
+
+/-- Comparator assertion input: 256 least-significant-first bits. -/
+structure LtOrderInput (F : Type) where
+  bits : fields 256 F
+  deriving ProvableStruct
+
+/-- Inversion assertion input: the element proven nonzero (`nonzero`). -/
+structure NonzeroInput (F : Type) where
+  x : F
+  deriving ProvableStruct
+
+/-- Product-wire input: the two factors (`mulWire`). -/
+structure MulWireInput (F : Type) where
+  a : F
+  b : F
+  deriving ProvableStruct
+
+/-- Single claimed Boolean (`assertBool`). -/
+structure AssertBoolInput (F : Type) where
+  b : F
+  deriving ProvableStruct
+
+/-- On-curve assertion input (`isOnCurve`). -/
+structure IsOnCurveInput (F : Type) where
+  coords : Point F
+  deriving ProvableStruct
+
+/-- Doubling input (`affDouble`). -/
+structure AffDoubleInput (F : Type) where
+  p : Point F
+  deriving ProvableStruct
+
+/-- Two Boolean selector bits, as passed to `muxConst4` (the table entries are
+constants and stay circuit parameters, not part of the provable input). -/
+abbrev MuxConst4Input (F : Type) := Bits2 F
+
+/-- Gadget-input aliases over the shared structural shapes (affine addition and
+the ELM gadgets share the two-point / three-point shapes). -/
+abbrev AffAddInput (F : Type) := TwoPoints F
+abbrev ElmCoreInput (F : Type) := TwoPoints F
+abbrev ElmInput (F : Type) := TwoPoints F
+abbrev ElmToInput (F : Type) := ThreePoints F
 
 def deg : E → ℕ := Challenge.CostR1CS.degree
 def cst (c : Fp) : E := .const c

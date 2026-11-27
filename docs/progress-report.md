@@ -465,3 +465,175 @@ opencode --version: opencode v2.0.24
 ```
 
 Evidence: `.lean-agent/S6/` contains the exact prompt, returned report, start/end timestamps, before/after hashes, audit driver, independent check logs, source review and verdict. `verify.py` records the isolation procedure; `stage-before.txt`, `stage-built.txt`, `m2-clean-build.txt` and `fresh-audit.txt` record what was compiled and checked. Keep the ignored evidence directory with the [progress report](./progress-report.md) to reproduce the experiment.
+
+## 23 November — cross-PC reconciliation
+
+The user confirmed that the later work was performed on another PC and authorized
+reconciliation. Current HEAD is `e1bd60620dc8cb2f281801a45b0a6220f6ddf6eb`
+(`S6 proven`), on the user-approved `claude-ecdsa-plan` branch. The tracked working
+tree was clean before this report update. No Lean source was changed during
+reconciliation. No numbered proof step or retry was launched; historical verdicts
+and prover-time totals above remain unchanged.
+
+### Reconciled source of truth
+
+- The current committed sources include the S5/S6 results. **Carry M2 forward as
+  accepted**, based on the historical independent S6 audit plus today's successful
+  aggregate build and reproduction check; do not restart S2 merely because its
+  historical workflow verdict is blocked.
+- The plan SHA-256 is unchanged: `df33b2c0d3c37965e51f1275d7862746a6e4514ec6553bb61567bd54d4f90118`.
+- This PC's `.lean-agent/steps.md` is the older 19 November list (SHA-256
+  `d6537bb3c4f016da353356d6cdad0c122ad84bb4f626ebb61f152d00b34d036b`), not the
+  reconstructed list approved on 20 November (`7e5772c5…` above). In the local
+  list S3 is the table pilot and S4 is the shift; the later experiment used the
+  opposite order. **Leave the old local list unchanged**; the step labels in the
+  final historical table refer to the other PC's approved list.
+- Only the historical `S1/` directory is present here. S2–S6 and supplemental
+  evidence must be copied from the other PC to recover full reproducibility.
+  This report does not reconstruct missing prompts, timestamps or audit logs.
+- The previous root `env.txt` was preserved as
+  `.lean-agent/reconcile-2026-11-23/env-previous.txt`; the root now records this
+  setup. The old S1 evidence and steps file were retained unchanged.
+
+### Current setup (`.lean-agent/env.txt`)
+
+```text
+Setup check: PASS — lean-prover replied OK without error
+Setup session: ses_df8853cd3ffe8qjczd0bNsW5uC
+Configured lean-prover model: mistral/mistral-medium-2604#high
+Config source: ~/.config/opencode/agents/lean-prover.md
+Branch override: user approved reconciliation and continuation on claude-ecdsa-plan
+Mon 23 Nov 08:17:21 UTC 2026
+e1bd60620dc8cb2f281801a45b0a6220f6ddf6eb
+claude-ecdsa-plan
+df33b2c0d3c37965e51f1275d7862746a6e4514ec6553bb61567bd54d4f90118  docs/ecdsa-proof-plan.md
+leanprover/lean4:v4.34.0
+opencode v2.0.24
+```
+
+### Checks run on this PC
+
+| Check | Result | Wall time |
+|---|---|---:|
+| `lake build Solution.Projected.Math.ConstantCerts` with `LEAN_NUM_THREADS=4`, 600 s cap | Passed, exit 0; rebuilt public theorem/table modules as needed | 67 s |
+| Run a copy of the maintained generator in an isolated evidence directory | Passed; all 32 generated files match working sources byte for byte | Not separately timed |
+| M2 source scans for `sorry` and forbidden proof constructs | No matches | Not separately timed |
+| `lake exe projected2 --count-only` with `LEAN_NUM_THREADS=4`, 300 s cap | Timed out, exit 124 while compiling executable dependencies; no count result | 300 s |
+
+The 67 s build used the existing dependency/cache state: it is **not** a new clean
+M2 performance benchmark. The axiom-print driver from S6 is absent locally, so
+today's checks do **not** constitute a fresh three-root axiom audit. The prior
+S6 allowed-axiom evidence remains historical. No new audit Lean code was written
+by the orchestrator. The executable timeout is not evidence of a circuit count
+failure; today's count, full vectors and matrix checks remain unverified.
+
+### Remaining work and corrected readiness
+
+1. **T0.2 is incomplete in the current source**, irrespective of its older commit
+   description. `Gadgets.lean:109–116` includes `True` specifications and mux
+   specifications without output selection; affine specifications omit group
+   equalities. Lines 118–127 contain ten unmarked `sorry` proofs of `True`.
+   These are not the promised frozen contracts or accepted gadget proofs.
+   `Circuit.lean` still uses ordinary loops and raw gadget calls rather than the
+   specified Clean formal subcircuits/loop combinators.
+2. **The exception catalogue is not exact enough for M3.** It uses approximate
+   counts and lists targets depending on H, whereas M3 needs a concrete bounded
+   family with targets independent of H. It must be reconciled with actual
+   intermediate points before the counting proof is dispatched.
+3. **M5 is reported verified on the other PC but is missing here.** Neither
+   `Solution/Projected/Math/Bits.lean` nor its five reported theorem names was
+   found in the project sources; `git log HEAD --` for that path has no entries.
+   Recover the file from the other PC and independently verify it, or authorize
+   reimplementation. Do not count it as an available local dependency.
+4. `Math/Comparator.lean`, `Math/Ladder.lean`, `Math/LongfellowTable.lean` and
+   `Math/OffsetGood.lean` are also absent. A commit label `M4 (M1)` refers to
+   GroupSpec, not evidence that the plan's M4 comparator theorem is complete.
+5. The next proof phase should finish T0.2 in separately approved 15–45 minute
+   units, then establish the missing mathematical/gadget dependencies. Preserve
+   the existing step list; prepare a separate continuation list for approval
+   rather than silently rewriting the old experiment.
+
+There are no `AGENT-SORRY` markers to enumerate in the inspected projected Lean
+sources, but there are the ten **unmarked** gadget sorries above, plus existing
+trusted-template placeholders. **The overall sorry-free, axiom-clean circuit
+goal is not met.** Absence of labeled markers is not absence of missing proofs.
+
+New reconciliation evidence is in `.lean-agent/reconcile-2026-11-23/`: setup,
+Git history, preserved prior environment, old-evidence hashes, aggregate build,
+isolated regeneration, source scans and bounded executable-build log.
+
+## 23 November — T0.2 continuation with GLM-5.3-Flash
+
+The user approved the existing `.lean-agent/T02/steps.md` 14-step checklist
+(SHA-256 `e385cbb81c11cd5a86732df166a1ef2197f98c7b562124ecc25cf9c4c0feb8e2`).
+The earlier M2 list and evidence are unchanged. Configured prover:
+`mistral/zai-glm-5-3-flash#high`; setup response `OK` from session
+`ses_df76ef137ffeCOBZj3jOdYCnzN`. Environment is recorded in
+`.lean-agent/T02/env-glm-flash.txt`: HEAD `e1bd60620dc8cb2f281801a45b0a6220f6ddf6eb`,
+branch `claude-ecdsa-plan`, Lean `v4.34.0`, OpenCode `v2.0.24`, unchanged plan hash.
+The reconciliation edit to this report predated dispatch.
+
+| Step | Verdict | Source sorries | Prover wall time | Retried | Over limit |
+|---|---|---:|---:|---|---|
+| T02/S1 — provable input/state types | done | 0 | 900 s (15m00s) | No; resumed after interruption | No |
+
+S1 added typed inputs, boolean triples and a four-point ProvableStruct table.
+Existing computational definitions are unchanged. The first call was interrupted;
+the user authorized resumption in the same session `ses_df76d2e26ffeAKAnzFg1E9TVyO`.
+The elapsed time includes that interruption, not solely active prover work.
+
+Independent checks: `lake build Solution.Projected.Types Solution.Projected.Circuit
+Solution.Projected.Check` passed (3.170 s); direct compilation of `Types.lean`
+passed (4.423 s); the Var/type audit passed (3.571 s). Source scans were clean.
+No new named mathematical proof roots were introduced, so the types-only
+axiom-print exemption applies. Before/after hashes show only `Types.lean` changed
+among existing production/evidence files; the new audit and scratch probes are
+within the allowed evidence scope. No whole-circuit cost or semantic proof is
+claimed. S2–S14 are pending; the ten old gadget admissions remain outside S1 scope.
+Evidence: `.lean-agent/T02/S1/`.
+
+### T02/S2 — stopped after the permitted retry
+
+| Attempt | Verdict | Actual source sorries | Wall time | Retried | Over limit |
+|---|---|---:|---:|---|---|
+| S2 first attempt | blocked: build error, missing audit, incomplete contracts | 0 | 430 s (7m10s) | Yes | No |
+| S2 retry | blocked: same errors; no source changes or audit | 0 | 197 s (3m17s) | Only retry | No |
+
+Both calls to session `ses_df75debfcffex3dTjnR1ho87ZA` returned exactly
+`Subagent completed without a text response.` No explicit HTTP/model error was
+reported; the cause is unknown. The first attempt drafted real group/mux/table
+contracts and removed the ten vacuous theorem admissions, but left a duplicate
+namespace close. The second call made no changes to existing source/evidence.
+
+Independent builds failed on both attempts (5.976 s and 5.975 s):
+
+```text
+error: Solution/Projected/Gadgets.lean:322:0: Invalid `end`: There is no current scope to end
+```
+
+Both required audit commands failed because their respective `Audit.lean` files
+were missing (0.716 s and 0.715 s). No new proof-root axiom audit was obtained.
+Source scans found only explanatory-comment matches for `sorry`, not actual
+admissions; this does not establish correctness or readiness. The draft's
+`Bit3Assumption` incorrectly uses `Fin 128`/`True` instead of a 256-position,
+hint-dependent completeness condition. The assertion contracts also need explicit
+distinction between base assumptions and the full `Assumptions ∧ Spec` required
+by Clean's `FormalAssertion.Completeness`. The nonzero semantic contract and
+checklist mapping remain part of the retry's unfulfilled review requests.
+
+Source preservation checks show the first attempt changed only `Gadgets.lean`
+among pre-existing files; the retry changed none. The full original computational
+gadget block is byte-identical to its pre-S2 contents. Types/S1, M2, trusted files,
+and prior evidence are preserved. No compiler processes were left running at
+handoff. The draft remains in the working tree, **which currently does not build
+the projected Gadgets/Circuit/Check targets**; it was not reverted or repaired by
+the orchestrator.
+
+T02 totals so far: **1 done, 1 blocked**, three attempts including one retry,
+**1,527 s (25m27s)** wall time including S1's interruption and excluding independent
+checks. S1 is the slowest step (15m00s); S2 totals 10m27s. No accepted T02 proof
+admissions remain to enumerate, but the refactor and overall axiom-clean circuit
+goal remain incomplete. **S3–S14 were not launched:** they depend on the blocked
+contracts. The one-retry limit has been reached; further repair requires a new
+user decision. Evidence: `.lean-agent/T02/S2/` and `S2-retry/`, including prompts,
+empty-response records, timings, independent checks, hashes and verdicts.
