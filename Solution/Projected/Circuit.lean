@@ -72,12 +72,12 @@ def main (input : Var Input Fp) : Circuit Fp (Var unit Fp) := do
   
   -- ===== Bit recomposition via foldlRange =====
   let bitSum0 : Var BitSum Fp := { e := 0, r := 0, t := 0 }
-  let bitSum ← Circuit.foldlRange 256 bitSum0 fun acc i => do
+  -- pure fold (no operations; same expressions as the former `foldlRange` with a `return` body)
+  let bitSum : Var BitSum Fp := Fin.foldl 256 (fun acc i =>
     let pow2i : Expression Fp := .const ((2 : Fp) ^ i.val)
-    return {
-      e := acc.e + pow2i * bits[i].e,
+    { e := acc.e + pow2i * bits[i].e,
       r := acc.r + pow2i * bits[i].r,
-      t := acc.t + pow2i * bits[i].t }
+      t := acc.t + pow2i * bits[i].t }) bitSum0
   
   -- Recomposition constraints
   Circuit.assertZero (bitSum.e - input.digest)
