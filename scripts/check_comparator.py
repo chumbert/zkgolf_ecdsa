@@ -3,6 +3,10 @@
 Uses upstream's unsandboxed development shim; never run untrusted submissions.
 Pass a checkout of leanprover/comparator at the revision below, built with
 ELAN_TOOLCHAIN=leanprover/lean4:v4.34.0 lake build comparator lean4export.
+
+NOTE: The config file configs/ECDSA_P256_Projected.json expects solution module
+'Solution.ECDSA_P256_Projected.Main', but our implementation is in
+'Solution.Projected.Submission'. Use --projected-module to override this.
 """
 import argparse
 import hashlib
@@ -16,6 +20,8 @@ REV = '51491237b1d2f96cca203af9c34bced6fe38e0d8'
 EXPORT_REV = 'af5aa64bb914c3c2c781f378088dbd38acf4f804'
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('comparator_checkout', type=Path)
+p.add_argument('--projected-module', type=str, default=None,
+                help='Override solution module for projected config (default: from config file)')
 a = p.parse_args()
 root = Path(__file__).resolve().parents[1]
 checkout = a.comparator_checkout.resolve()
@@ -28,6 +34,13 @@ env = dict(os.environ,
     COMPARATOR_LEAN4EXPORT=str(checkout / '.lake/packages/lean4export/.lake/build/bin/lean4export'))
 base_digest = json.loads((root / 'configs/ECDSA_P256_Digest.json').read_text())
 base_projected = json.loads((root / 'configs/ECDSA_P256_Projected.json').read_text())
+
+# Apply override if specified
+if a.projected_module:
+    base_projected = dict(base_projected)
+    base_projected['solution_module'] = a.projected_module
+    print(f'Using projected module override: {a.projected_module}')
+
 smoke = dict(base_digest, challenge_module='Tests.Comparator.Challenge',
              theorem_names=['ComparatorSmoke.relation'], definition_names=[])
 cases = [

@@ -8,3 +8,7 @@ lake build Tests.Regressions
 python3 scripts/check_axioms.py
 lake exe vectors
 cargo run --locked --release --manifest-path reference/Cargo.toml
+
+# Projected checks
+lake build Solution.Projected.Submission
+lake exe projected2

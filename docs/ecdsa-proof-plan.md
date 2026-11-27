@@ -548,6 +548,11 @@ M2–M6, C1–C2 reused; M3 catalogue changes); B4 spec bridge (new M1). Re-chec
 Decision log (append; one line per decision with date and score impact):
 
 * 2026-11-17 — plan created; target Track A, score 9,267, slack 233.
+* 2026-11-26 — fixedBase / offsets / ladder bundled as GeneralFormalCircuits (Proof/FixedBase.lean, Proof/Ladder.lean); flat operations unchanged (fingerprint: 9267 ops, same repr hash); no score change.
+* 2026-11-27 — bit3 exposes its honest outputs as a ProverSpec (needed for top-level completeness); no constraint change, no score change.
+* 2026-11-27 — bit sums computed by a pure `Fin.foldl` instead of a `foldlRange` with a `return` body; identical expressions and operations, no score change.
+* 2026-11-27 — proved: soundness, completeness, mainCost (4631 / 4636), isR1CS, witgenIsIR, requirementsChannelsLawful.
+* 2026-11-27 — OPEN: `computableWitness` is false as stated for any hint-reading circuit (Clean's `ProverEnvironment.AgreesBelow` compares only `get`, not `hint`; Lean counterexample in the local orchestration log `.lean-agent/S51-check/NotComputable.lean`, not committed). Left as `sorry` in Submission.lean, reported as KNOWN OPEN by scripts/check_axioms.py; needs a decision on the trusted statement.
 
 ---
 

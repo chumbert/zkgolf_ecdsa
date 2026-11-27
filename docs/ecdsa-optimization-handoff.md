@@ -99,13 +99,29 @@ all possible malicious witnesses. Mutation tests likewise do not prove soundness
 
 Still required:
 
-1. Connect the actual Clean operations, scalar comparator, selectors, constant
-   tables and loops to the mathematical relation.
-2. Instantiate the abstract offset-existence proof with a certified P-256
-   candidate family, establishing completeness for all valid inputs.
-3. Complete the circuit soundness, completeness, cost and R1CS-shape proof package.
-4. Treat export correctness separately: the sparse matrix exporter is tested
+> **S54 Update:** Items 1–3 below are **COMPLETE** for the projected instance.
+> All gadget proofs (G1–G9), fixed-base (C1), ladder (C2), top-level soundness
+> (C3), completeness (C4), and structural obligations (O1–O5 except computableWitness)
+> are proved. The `Solution/Projected/Submission.lean` module fills every template slot
+> with the actual implementations.
+
+1. ✅ **COMPLETE** — Connect the actual Clean operations, scalar comparator, selectors, constant
+   tables and loops to the mathematical relation (Solution/Projected/Proof/*.lean).
+2. ✅ **COMPLETE** — Instantiate the abstract offset-existence proof with a certified P-256
+   candidate family (Solution/Projected/Math/OffsetGood.lean, Solution/Projected/Proof/Completeness.lean).
+3. ✅ **COMPLETE** — Circuit soundness, completeness, cost and R1CS-shape proof package
+   (Solution/Projected/Proof/Soundness.lean, Completeness.lean, Cost.lean, R1CS.lean, IR.lean, Channels.lean).
+4. ⚠️ **OPEN** — `computableWitness`: Trusted statement is false for hint-reading circuits.
+   Clean's `ProverEnvironment.AgreesBelow` compares only `get`, not `hint`, while every
+   witness of `main` reads `env.hint`. This is a KNOWN_OPEN issue documented in the decision log
+   (docs/ecdsa-proof-plan.md §12); counterexample: environments that agree on all variables but carry
+   different hints give different witnesses at offset 0.
+5. Treat export correctness separately: the sparse matrix exporter is tested
    tooling, not a formally verified compiler.
+
+**Summary:** The projected instance is **complete except for computableWitness**.
+All proofs are done with only the allowed axioms (`propext`, `Classical.choice`, `Quot.sound`).
+Cost is exactly 9,267 (4,631 allocations + 4,636 rows).
 
 See the [experiment README](../Baseline/Projected/README.md),
 [vector log](../Baseline/Projected/validation.txt),

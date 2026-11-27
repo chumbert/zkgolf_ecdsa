@@ -114,3 +114,52 @@ Clean wire i. The first five variable columns are pk_x, pk_y, digest, r, s.
 Each row is `[A,B,C]`, each linear combination is a list of
 `[column, coefficient-as-decimal-string]`, and the constraint is `A(z)*B(z)=C(z)`.
 Duplicate terms in a linear combination are summed modulo p.
+
+---
+
+## Solution/Projected submission status (S54)
+
+**Status:** Partially complete — all proofs done except `computableWitness` (open issue).
+
+The `Solution/Projected/Submission.lean` module fills every slot of the projected
+ECDSA template:
+
+| Obligation | Status | Axioms | Notes |
+|---|---|---|---|
+| `main` | ✓ | — | Refactored circuit, cost-identical to Offset.main |
+| `elaborated` | ✓ | — | ElaboratedCircuit instance |
+| `soundness` | ✓ | propext, Classical.choice, Quot.sound | Full proof |
+| `completeness` | ✓ | propext, Classical.choice, Quot.sound | Full proof |
+| `mainCost` | ✓ | propext, Classical.choice, Quot.sound | 4631/4636 |
+| `isR1CS` | ✓ | propext, Classical.choice, Quot.sound | All rows R1CS |
+| `witgenIsIR` | ✓ | propext, Classical.choice, Quot.sound | All witnesses IR |
+| `requirementsChannelsLawful` | ✓ | propext, Classical.choice, Quot.sound | No channels |
+| `formalCircuit` | ✓ | propext, Classical.choice, Quot.sound | Bundled structure |
+| `computableWitness` | ⚠️ | propext, **sorryAx**, Classical.choice, Quot.sound | **OPEN: trusted statement false for hint-reading circuits** |
+
+### Cost
+- **4,631 allocations + 4,636 rows = 9,267 score** — matches the measured baseline exactly.
+
+### Axiom audit
+See `Baseline/Projected/proof-validation-projected.txt` for the full `#print axioms` output.
+All theorems depend only on the allowed axioms `propext`, `Classical.choice`, `Quot.sound`,
+except `computableWitness` which also depends on `sorryAx` due to the open issue.
+
+The `computableWitness` issue: Clean's `ProverEnvironment.AgreesBelow` compares only `get`,
+not `hint`, while every witness of `main` reads `env.hint`. The trusted statement
+`∀ n input, ProverEnvironment.OnlyAccessedBelow n (fun env => eval env input) ->
+Circuit.ComputableWitnesses (main input) n` is provably false. This is tracked as a
+KNOWN_OPEN in the axiom checker.
+
+### Re-running the axiom check
+```sh
+lake env lean Tests/AxiomsProjected.lean
+python3 scripts/check_axioms.py
+```
+
+### Export and matrix check
+```sh
+lake exe projected2  # prints allocations=4631 rows=4636 score=9267 R1CS violations=0, then the vector/twin checks
+lake exe projected2 --export /tmp/export
+python3 Baseline/Projected/check_matrices.py /tmp/export
+```
