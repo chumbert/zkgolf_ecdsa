@@ -1,5 +1,29 @@
 # Longfellow ECDSA P-256 zkGolf challenge
 
+> **About this branch (`ecdsa-sha256-spartan-base`).** This branch is the
+> ECDSA component of a larger proof:
+> [**ecdsa-sha256-spartan-lean-proof**](https://github.com/sicpa-dlab/ecdsa-sha256-spartan-lean-proof).
+> That project proves, in Lean, an R1CS circuit for
+> "the prover knows a 218-byte credential and an ECDSA-P256-SHA256 signature on
+> it under a public issuer key". It is the formal counterpart of the Noir
+> circuit `c0102_signature_vanilla_equation` in `spartan-backend`, and is proved
+> with the Spartan backend. It reuses the standard P-256 ECDSA circuit of
+> `StandardECDSA/` unchanged (4,628 allocations, 4,634 rows) and composes it
+> with a SHA-256 circuit.
+>
+> - **Base:** `m1-export-module` at `7d852e6`. That is the finished
+>   `StandardECDSA` proof (`b275c3e`) plus the `formalspartan-r1cs-v1`
+>   exporter and its soundness proof (`StandardECDSA/Export.lean`,
+>   `StandardECDSA/ExportSound.lean`).
+> - **Work on this branch (planned):** new theorems only, with no change to
+>   the circuit. They are a digest-as-integer variant of the spec
+>   (`standardVerifyE`) and completeness of `StandardECDSA.main` at any
+>   offset, which the larger circuit needs.
+> - **Plan and status:** see `docs/proof-plan.md` in the upper repository.
+>
+> The rest of this README describes the original zkGolf challenge and is
+> unchanged.
+
 Optimize Longfellow’s native ECDSA constraint check as R1CS over the P-256 base
 field. Preserve `ValidEcdsaWitness` **pointwise**, including exceptional-case
 rejections and checks on every supplied witness. No byte interface or separate
