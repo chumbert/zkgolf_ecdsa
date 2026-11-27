@@ -155,4 +155,17 @@ theorem constraints_groupSpec :
   rw [hRv, ← toPt_eq_pt' (x := input_pkX) (y := input_pkY) hQ, ← toPt_eq_pt' (x := input_r) (y := env.get i₀) hR]
   exact fin
 
+theorem soundness : GeneralFormalCircuit.Soundness (F Challenge.Instances.ECDSA_P256_Projected.Interface.circuitPrime)
+    Solution.Projected.main Challenge.Instances.ECDSA_P256_Projected.Interface.Assumptions
+    Challenge.Instances.ECDSA_P256_Projected.Interface.Spec := by
+  show GeneralFormalCircuit.Soundness Fp Solution.Projected.main
+    Challenge.Instances.ECDSA_P256_Projected.Interface.Assumptions
+    Challenge.Instances.ECDSA_P256_Projected.Interface.Spec
+  intro offset env input_var input h_eval h_assum h_constraints
+  have ⟨h_group, h_req⟩ := constraints_groupSpec offset env input_var input h_eval h_assum h_constraints
+  simp only [Challenge.Instances.ECDSA_P256_Projected.Interface.Assumptions,
+    Challenge.Instances.ECDSA_P256_Projected.Interface.Spec,
+    Challenge.Specs.ECDSAP256Projected.Spec] at *
+  exact ⟨(spec_iff_groupSpec _ _ _ _ _).mpr h_group, h_req⟩
+
 end Solution.Projected
