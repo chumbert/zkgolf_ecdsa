@@ -2,7 +2,8 @@
 
 Imports Solution.Projected.Submission and prints axioms for all required theorems
 (soundness, completeness, mainCost, isR1CS, witgenIsIR, requirementsChannelsLawful,
-formalCircuit) and also computableWitness (which has a KNOWN_OPEN sorry).
+formalCircuit) and computableWitness (hint-aware statement since 2026-11-30, see
+docs/lean-agent-mistral-medium-35/S51-computableWitness.md). All use only the standard axioms.
 -/
 import Solution.Projected.Submission
 
