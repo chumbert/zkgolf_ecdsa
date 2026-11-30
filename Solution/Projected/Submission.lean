@@ -2,8 +2,7 @@
 
 This file imports only Solution.Projected modules and fills every slot of
 Challenge/Instances/ECDSA_P256_Projected/Challenge.lean with the actual
-implementations. The only sorry is for computableWitness (trusted statement
-false for hint-reading circuits). -/
+implementations. No sorry. -/
 import Solution.Projected.Hint
 import Solution.Projected.Circuit
 import Solution.Projected.Proof.Soundness
@@ -12,6 +11,7 @@ import Solution.Projected.Proof.Cost
 import Solution.Projected.Proof.R1CS
 import Solution.Projected.Proof.IR
 import Solution.Projected.Proof.Channels
+import Solution.Projected.Proof.Witness
 import Challenge.Instances.ECDSA_P256_Projected.Cost
 
 namespace Solution.ECDSA_P256_Projected
@@ -47,10 +47,12 @@ theorem requirementsChannelsLawful : ∀ input offset,
     elaborated.channelsWithGuarantees [] :=
   Solution.Projected.requirementsChannelsLawful
 
-/-- OPEN (S51): trusted statement false for hint-reading circuits; see .lean-agent/S51-check/verdict.txt -/
+/-- Hint-aware computable witnesses (Proof/Witness.lean). -/
 theorem computableWitness : ∀ n input,
   ProverEnvironment.OnlyAccessedBelow n (fun env : ProverEnvironment (F circuitPrime) => eval env input) →
-  Circuit.ComputableWitnesses (main input) n := by sorry
+  ∀ env env' : ProverEnvironment (F circuitPrime), env.hint = env'.hint →
+    ((main input).operations n).ComputableWitnesses n env env' :=
+  Solution.Projected.computableWitness
 
 def formalCircuit : GeneralFormalCircuit (F circuitPrime) Input Output :=
   {

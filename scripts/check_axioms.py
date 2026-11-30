@@ -7,10 +7,7 @@ from pathlib import Path
 standard = {'propext', 'Quot.sound', 'Classical.choice'}
 
 # KNOWN_OPEN: theorems that are allowed to have sorry (with warning)
-KNOWN_OPEN = {
-    'Solution.ECDSA_P256_Projected.computableWitness':
-        'Trusted statement false for hint-reading circuits; see docs/ecdsa-proof-plan.md §12 decision log'
-}
+KNOWN_OPEN: dict = {}  # (was computableWitness; closed 2026-11-30 with the hint-aware statement)
 
 def check_axioms(source, allowed, known_open=None):
     """Check axioms for a given source file."""

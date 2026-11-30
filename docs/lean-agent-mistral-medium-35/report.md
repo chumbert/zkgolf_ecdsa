@@ -288,8 +288,8 @@ Mistral totals: wall 49h30m28s, lake/lean 17h04m53s, tokens 997,394,753
 * **Mistral alone** (19): S1, S2, S3, S4, S6, S8, S9, S10, S11, S22, S23, S24, S25, S26, S27, S32, S34, S36, S43
 * **Mistral + Claude** (5): S31, S49, S52, S53, S54
 * **Claude (Mistral failed twice)** (29): S5, S7, S12, S13, S14, S15, S16, S17, S18, S19, S20, S21, S28, S29, S30, S33, S35, S37, S38, S39, S40, S41, S42, S44, S45, S46, S47, S48, S50
-* **not done** (1): S51 — not attempted: the trusted `computableWitness` statement is false for hint-reading circuits (Lean counterexample `.lean-agent/S51-check/NotComputable.lean`); user decision pending
+* **S51** — not given to Mistral: the original trusted `computableWitness` is false for hint-reading circuits (Lean counterexample, now `Tests/ComputableWitnessOriginalFalse.lean`); after the user's go-ahead the statement was made hint-aware and Claude proved it (Proof/Witness.lean)
 
 Result: `Solution/Projected/Submission.lean` fills every template slot; soundness, completeness, mainCost (4631/4636,
 score 9267), isR1CS, witgenIsIR, requirementsChannelsLawful use only propext/Classical.choice/Quot.sound;
-computableWitness is `sorry` (open spec issue, see above).
+computableWitness is proved against the hint-aware statement (2026-11-30). No `sorry` left.

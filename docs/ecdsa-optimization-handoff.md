@@ -101,7 +101,7 @@ Still required:
 
 > **S54 Update:** Items 1–3 below are **COMPLETE** for the projected instance.
 > All gadget proofs (G1–G9), fixed-base (C1), ladder (C2), top-level soundness
-> (C3), completeness (C4), and structural obligations (O1–O5 except computableWitness)
+> (C3), completeness (C4), and structural obligations (O1–O5)
 > are proved. The `Solution/Projected/Submission.lean` module fills every template slot
 > with the actual implementations.
 
@@ -111,15 +111,15 @@ Still required:
    candidate family (Solution/Projected/Math/OffsetGood.lean, Solution/Projected/Proof/Completeness.lean).
 3. ✅ **COMPLETE** — Circuit soundness, completeness, cost and R1CS-shape proof package
    (Solution/Projected/Proof/Soundness.lean, Completeness.lean, Cost.lean, R1CS.lean, IR.lean, Channels.lean).
-4. ⚠️ **OPEN** — `computableWitness`: Trusted statement is false for hint-reading circuits.
-   Clean's `ProverEnvironment.AgreesBelow` compares only `get`, not `hint`, while every
-   witness of `main` reads `env.hint`. This is a KNOWN_OPEN issue documented in the decision log
-   (docs/ecdsa-proof-plan.md §12); counterexample: environments that agree on all variables but carry
-   different hints give different witnesses at offset 0.
+4. ✅ **COMPLETE** — `computableWitness` (Solution/Projected/Proof/Witness.lean), against a
+   hint-aware trusted statement: the original one is false for hint-reading circuits (Clean's
+   `ProverEnvironment.AgreesBelow` compares only `get`, not `hint`;
+   Tests/ComputableWitnessOriginalFalse.lean), so the template now also assumes
+   `env.hint = env'.hint`. See the decision log (docs/ecdsa-proof-plan.md §12).
 5. Treat export correctness separately: the sparse matrix exporter is tested
    tooling, not a formally verified compiler.
 
-**Summary:** The projected instance is **complete except for computableWitness**.
+**Summary:** The projected instance is **complete** (one trusted statement changed: `computableWitness`, hint-aware).
 All proofs are done with only the allowed axioms (`propext`, `Classical.choice`, `Quot.sound`).
 Cost is exactly 9,267 (4,631 allocations + 4,636 rows).
 
