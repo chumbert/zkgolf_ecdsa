@@ -3,15 +3,17 @@ import Solution.Projected.Proof.FixedBase
 import Solution.Projected.Proof.Ladder
 
 /-!
-# O4: computable witnesses (hint-aware)
+# Fixed-hint causality of the witness generators (not the challenge's `computableWitness`)
 
 `main`'s witness generators read the prover hint (`hintExpr k = hintGet "offset" …`) and earlier
-variables. Clean's `ProverEnvironment.AgreesBelow` compares only `get`, so the original trusted
-statement (`∀ env env', AgreesBelow … → compute.eval env = compute.eval env'`) is false for any
-hint-reading circuit: two environments with the same variables but different hints give different
-witnesses. The statement proved here (and now required by
-`Challenge/Instances/ECDSA_P256_Projected/Challenge.lean`) additionally assumes `env.hint = env'.hint`:
-witness generation always runs with one fixed hint.
+variables. The challenge's `computableWitness` deliberately rules such generators out
+(`Challenge/Utils/WitgenIR.lean:47-55`): its `AgreesBelow` compares only `get`, which forces every
+witness to be a function of the input and earlier witnesses. This hint-based design therefore cannot
+satisfy it (`Tests/ComputableWitnessOriginalFalse.lean`), and `Submission.lean` leaves it open.
+
+What is proved here, under a distinct name, is the weaker contract that does hold: every witness
+depends only on the variables below its own offset and on the hint, i.e. the original condition
+with the extra premise `env.hint = env'.hint`.
 
 Structure:
 * `OAB m x` — `x` only reads variables below `m`; `CWo ops n` — hint-aware computable witnesses.
@@ -611,8 +613,9 @@ end Solution.Projected.Witness
 
 namespace Solution.Projected
 
-/-- Plan O4 (hint-aware): every witness of `main` depends only on earlier variables and the hint. -/
-theorem computableWitness : ∀ n (input : Var Input Fp),
+/-- Fixed-hint causality: every witness of `main` depends only on earlier variables and the hint.
+This is NOT the challenge's `computableWitness`, which also forbids depending on the hint. -/
+theorem computableWitness_fixedHint : ∀ n (input : Var Input Fp),
     ProverEnvironment.OnlyAccessedBelow n (fun env : ProverEnvironment Fp => eval env input) →
     ∀ env env' : ProverEnvironment Fp, env.hint = env'.hint →
       ((main input).operations n).ComputableWitnesses n env env' :=

@@ -37,13 +37,9 @@ theorem mainCost : Challenge.CostR1CS.circuitCost main ⟨allocations, constrain
 theorem isR1CS : Challenge.CostR1CS.isR1CS main := sorry  -- TEMPLATE-SORRY
 theorem witgenIsIR : Challenge.WitgenIR.witgenIsIR main := sorry  -- TEMPLATE-SORRY
 
-/- Hint-aware: witness generation runs with one fixed prover hint, so the two environments are
-required to carry the same `hint`. (Clean's `Circuit.ComputableWitnesses` compares only `get`; it is
-false for every circuit whose witnesses read `hintGet`, see docs/ecdsa-proof-plan.md §12.) -/
 theorem computableWitness : ∀ n input,
   ProverEnvironment.OnlyAccessedBelow n (fun env : ProverEnvironment (F circuitPrime) => eval env input) →
-  ∀ env env' : ProverEnvironment (F circuitPrime), env.hint = env'.hint →
-    ((main input).operations n).ComputableWitnesses n env env' := sorry  -- TEMPLATE-SORRY
+  Circuit.ComputableWitnesses (main input) n := sorry  -- TEMPLATE-SORRY
 
 theorem requirementsChannelsLawful : ∀ input offset,
   ((main input).operations offset).RequirementsChannelsLawful

@@ -2,8 +2,9 @@
 
 Imports Solution.Projected.Submission and prints axioms for all required theorems
 (soundness, completeness, mainCost, isR1CS, witgenIsIR, requirementsChannelsLawful,
-formalCircuit) and computableWitness (hint-aware statement since 2026-11-30, see
-docs/lean-agent-mistral-medium-35/S51-computableWitness.md). All use only the standard axioms.
+formalCircuit), plus computableWitness (KNOWN OPEN: sorry, unsatisfiable for this hint-based
+design) and computableWitness_fixedHint (the variant that holds). See
+docs/lean-agent-mistral-medium-35/S51-computableWitness.md.
 -/
 import Solution.Projected.Submission
 
@@ -17,5 +18,6 @@ namespace Solution.ECDSA_P256_Projected
 #print axioms requirementsChannelsLawful
 #print axioms formalCircuit
 #print axioms computableWitness
+#print axioms computableWitness_fixedHint
 
 end Solution.ECDSA_P256_Projected

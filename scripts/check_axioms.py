@@ -7,7 +7,11 @@ from pathlib import Path
 standard = {'propext', 'Quot.sound', 'Classical.choice'}
 
 # KNOWN_OPEN: theorems that are allowed to have sorry (with warning)
-KNOWN_OPEN: dict = {}  # (was computableWitness; closed 2026-11-30 with the hint-aware statement)
+KNOWN_OPEN = {
+    'Solution.ECDSA_P256_Projected.computableWitness':
+        'unsatisfiable for this hint-based design (Challenge/Utils/WitgenIR.lean:47-55); '
+        'see docs/lean-agent-mistral-medium-35/S51-computableWitness.md',
+}
 
 def check_axioms(source, allowed, known_open=None):
     """Check axioms for a given source file."""

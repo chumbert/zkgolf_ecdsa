@@ -7,4 +7,5 @@ Command: lake env lean Tests/AxiomsProjected.lean
 'Solution.ECDSA_P256_Projected.witgenIsIR' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Solution.ECDSA_P256_Projected.requirementsChannelsLawful' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Solution.ECDSA_P256_Projected.formalCircuit' depends on axioms: [propext, Classical.choice, Quot.sound]
-'Solution.ECDSA_P256_Projected.computableWitness' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Solution.ECDSA_P256_Projected.computableWitness' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]
+'Solution.ECDSA_P256_Projected.computableWitness_fixedHint' depends on axioms: [propext, Classical.choice, Quot.sound]

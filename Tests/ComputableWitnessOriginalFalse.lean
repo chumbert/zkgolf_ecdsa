@@ -1,6 +1,7 @@
-/- Evidence for the 2026-11-30 change of the trusted `computableWitness` statement
-(docs/ecdsa-proof-plan.md §12): the ORIGINAL statement, with Clean's hint-blind
-`Circuit.ComputableWitnesses`, is false for `Solution.Projected.main`. -/
+/- Why `computableWitness` stays open for the projected design: the challenge's obligation,
+whose hint-blind `AgreesBelow` deliberately forbids hint-read witnesses
+(`Challenge/Utils/WitgenIR.lean:47-55`), is false for `Solution.Projected.main`.
+See docs/lean-agent-mistral-medium-35/S51-computableWitness.md. -/
 import Solution.Projected.Circuit
 
 namespace Solution.Projected

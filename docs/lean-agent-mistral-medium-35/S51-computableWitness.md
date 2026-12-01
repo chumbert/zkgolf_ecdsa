@@ -1,11 +1,19 @@
-# S51 — why the original `computableWitness` statement was wrong
+# S51 — `computableWitness`: why the projected design cannot satisfy it
 
 Short report on the S51 step (plan obligation **O4**, `computableWitness`) of the
-projected ECDSA P-256 submission. Branch `mistral-medium-35-claude`, commit `7c497a9`.
+projected ECDSA P-256 submission, on branch `mistral-medium-35-claude`.
 
-## 1. The original statement
+> **Correction (2026-12-01).** An earlier version of this report, and commit `7c497a9`,
+> described the obligation as a specification bug. It said Clean's definition had "gone
+> stale" when hints were added, and changed the trusted template to a hint-aware
+> statement. That was wrong. The trusted challenge documents this behaviour as
+> **intended** (§2). The template change has been reverted, `computableWitness` is open
+> again, and the hint-aware result is kept under a distinct name. The colleague's branch
+> `m1-export-module` (DeepSeek run) had already handled the same issue this way.
 
-The trusted template `Challenge/Instances/ECDSA_P256_Projected/Challenge.lean` asked for:
+## 1. The obligation
+
+The trusted template `Challenge/Instances/ECDSA_P256_Projected/Challenge.lean` requires:
 
 ```lean
 theorem computableWitness : ∀ n input,
@@ -13,13 +21,7 @@ theorem computableWitness : ∀ n input,
   Circuit.ComputableWitnesses (main input) n
 ```
 
-The intent: each witness generator in `main` may only depend on data the prover already
-has when it runs. That means the inputs and the variables allocated earlier, below the
-current offset. This is what lets a concrete witness array be filled left to right.
-
-## 2. What Clean's definitions actually say
-
-From Clean (`Clean/Circuit/Basic.lean`, commit `93c9d1ef`):
+Here is how Clean defines it (`Clean/Circuit/Basic.lean:424-438`):
 
 ```lean
 def ProverEnvironment.AgreesBelow (n : ℕ) (env env' : ProverEnvironment F) :=
@@ -27,96 +29,102 @@ def ProverEnvironment.AgreesBelow (n : ℕ) (env env' : ProverEnvironment F) :=
 
 def Operations.ComputableWitnesses (ops : Operations F) (n : ℕ) (env env' : ProverEnvironment F) : Prop :=
   ops.forAllFlat n { witness n _ compute := env.AgreesBelow n env' → compute.eval env = compute.eval env' }
-
-def Circuit.ComputableWitnesses (circuit : Circuit F α) (n : ℕ) :=
-  ∀ env env', (circuit.operations n).ComputableWitnesses n env env'
 ```
 
-A `ProverEnvironment` has three parts: the variable assignment `get`, the committed
-`data`, and the uncommitted prover **`hint`**. `AgreesBelow` compares **only `get`**. So
-`ComputableWitnesses` requires every witness to have the same value in any two
-environments that agree on the earlier variables, **whatever their hints are**.
+A `ProverEnvironment` has three parts: the variable assignment `get`, the committed `data`,
+and the uncommitted prover `hint`. `AgreesBelow` compares **only `get`**. So every witness
+must take the same value in any two environments that agree on the earlier variables,
+whatever their data and hint are.
 
-## 3. Why that fails for this circuit
+## 2. This is the intended rule
 
-The projected design is hint-driven. ECDSA needs values that the circuit can't compute
-itself: `R.y`, the point `H`, the precomputed table, and the 3 × 256 scalar bits. The
-prover supplies them as hints, read by witness expressions of the form
+The trusted challenge has said so since its first upstream commit (`18ec59d`, 2026-10-17),
+in `Challenge/Utils/WitgenIR.lean:47-55`:
+
+> `FExpr.dataGet` and `FExpr.hintGet` fetch prover-supplied rows rather than computing
+> anything. This obligation [`witgenIsIR`] accepts them — what rules them out is
+> `computableWitness`, whose `AgreesBelow` hypothesis constrains only
+> `ProverEnvironment.get` […] `computableWitness` forces that data to be a function of the
+> circuit input and the witnesses already allocated.
+
+In other words, the challenge forbids witnesses that are read from prover-supplied
+hints. Each witness must be computed from the input and the earlier witnesses. The
+hint-blind `AgreesBelow` is how the challenge enforces this. It is neither an accident nor
+a stale definition.
+
+## 3. Why the projected design cannot satisfy it
+
+The projected design (`docs/ecdsa-proof-plan.md`) obtains `R.y`, `H`, the precomputed
+table and the 3 × 256 scalar bits as prover hints, read by
 
 ```lean
 def hintExpr (k : ℕ) : Witgen.FExpr Fp := .hintGet "offset" 1 (.const k.toUInt64) ⟨0, by decide⟩
 ```
 
-whose value is `env.hint "offset" 1 [k] [0]`. The very first operation of `main` is
-`witnessField (hintExpr 0)`. Its value depends only on the hint, so two environments with
-the same variables but different hints produce different witnesses. The obligation can
-therefore never hold.
+The first operation of `main` is `witnessField (hintExpr 0)`. Its value depends only on the
+hint, so two environments with the same variables but different hints give different
+witnesses. `Tests/ComputableWitnessOriginalFalse.lean` proves the negation of the
+obligation for this `main`, using only the standard axioms. The proof uses `n = 0`,
+constant inputs, and hint row 0 set to `0` in one environment and `1` in the other.
 
-**Counterexample (proved in Lean).** `Tests/ComputableWitnessOriginalFalse.lean` proves
+So the problem is in **the design, not in the specification**: a circuit that reads its
+witnesses from hints breaks one of the challenge's rules. The Digest instance is not
+affected as long as its circuit reads no hints. On `m1-export-module` the Digest
+baseline proves the original `computableWitness` legitimately.
 
-```lean
-theorem computableWitness_false : ¬ (∀ n (input : Var Input Fp),
-    ProverEnvironment.OnlyAccessedBelow n (fun env : ProverEnvironment Fp => eval env input) →
-    Circuit.ComputableWitnesses (main input) n)
-```
+## 4. What was proved instead
 
-with `n = 0`, constant inputs (so `OnlyAccessedBelow` holds trivially), and two
-environments that agree everywhere except that hint row 0 holds `0` in one and `1` in the
-other. `AgreesBelow 0` is vacuous, and the first witness evaluates to `0` and `1`
-respectively: contradiction. The proof uses only the standard axioms.
-
-The flaw is in the specification, not in the circuit. **Any** circuit whose witnesses
-read `hintGet` fails it, whatever its design. The Digest template
-(`Challenge/Instances/ECDSA_P256_Digest/Challenge.lean`) has the same statement and the
-same problem for hint-reading circuits.
-
-## 4. The fix (user-approved, 2026-11-30)
-
-Witness generation always runs with **one fixed hint**, so the right property quantifies
-only over environments that share the hint:
+`Solution.Projected.computableWitness_fixedHint` (`Solution/Projected/Proof/Witness.lean`,
+re-exported by `Submission.lean`) proves the variant that does hold. It is the original
+condition with the extra premise `env.hint = env'.hint`: every witness depends only on the
+variables below its own offset and on the hint.
 
 ```lean
-theorem computableWitness : ∀ n input,
+theorem computableWitness_fixedHint : ∀ n input,
   ProverEnvironment.OnlyAccessedBelow n (fun env : ProverEnvironment (F circuitPrime) => eval env input) →
   ∀ env env' : ProverEnvironment (F circuitPrime), env.hint = env'.hint →
     ((main input).operations n).ComputableWitnesses n env env'
 ```
 
-This is exactly the original definition plus the premise `env.hint = env'.hint`. It still
-forbids a witness from reading variables at or above its own offset, which is the property
-that matters for filling the witness array.
+This is a genuine causality property: the witness array can be filled left to right
+given a fixed hint. It is **not** the challenge's obligation, and it is not presented as
+such. The template slot `computableWitness` stays `sorry`, and `scripts/check_axioms.py`
+reports it as KNOWN OPEN.
 
-A cleaner upstream fix would be in Clean itself. Either `AgreesBelow` should also require
-equal hints, or `Circuit.ComputableWitnesses` should quantify only over environments with
-the same hint. The trusted template could then keep its original shape.
+How the proof is organised (about 600 lines; it builds in about 5 minutes with about
+7.5 GB):
 
-## 5. The proof
+- **Framework.** `OAB m x` says `x` reads only variables below `m`. `CWo` is the
+  hint-aware condition. `GW main` is the call-site form of the property for a gadget.
+- **The 16 gadgets.** Each is unfolded, and every witness conjunct is closed. Nested
+  subcircuits are handled by `flat_gfc`/`flat_fc`/`flat_fa`.
+- **The bundles `offsets`, `fixedBase` and `ladder`.** Loops go through Clean's
+  `foldlRange.forAll`, and accumulators through `foldlAcc_oab`.
+- **`main`.** One `simp`, then an explicit 24-way split.
 
-`Solution/Projected/Proof/Witness.lean`, about 600 lines. It builds in about 5 minutes
-with about 7.5 GB of memory.
+## 5. How the colleague's branch handled it
 
-- **Framework.**
-  - `OAB m x`: `x` only reads variables below `m`.
-  - `CWo ops n`: the hint-aware computable-witnesses property.
-  - `GW main`: the call-site form of the property for a gadget.
-- **Gadgets (16).** Each gadget's `main` is small. It is unfolded, and each witness
-  conjunct is closed by rewriting every read below the current offset, plus `env.hint`
-  through the hint premise. Nested subcircuits are handled by the lemmas
-  `flat_gfc`/`flat_fc`/`flat_fa`.
-- **Bundles (`offsets`, `fixedBase`, `ladder`).** The loops are handled with Clean's
-  `foldlRange.forAll`. The loop accumulators are bounded by `foldlAcc_oab`: at step `j`,
-  the accumulator reads only variables below `n + j·L`.
-- **`main`.** One `simp`, then an explicit 24-way split: hint witnesses, gadget calls, the
-  `bit3` loop and the three bundles.
+On `origin/m1-export-module`, the hint-based standard-ECDSA instance:
 
-`Solution/Projected/Submission.lean` fills the slot. All 8 template slots now depend only
-on `propext`, `Classical.choice` and `Quot.sound`
-(`Baseline/Projected/proof-validation-projected.txt`).
+- does not claim the old obligation (`StandardECDSA/Interface.lean`: "We deliberately do
+  **not** claim the old `Circuit.ComputableWitnesses` obligation for a `hintGet` leaf");
+- proves a separately named fixed-hint causality theorem, `main_fixedHint_causal`
+  (`StandardECDSA/WitgenCausality.lean`). It uses `EnvAgree`, which requires equal wires,
+  equal hint **and** equal prover data. That is stronger bookkeeping than ours, which only
+  adds the hint; our circuit never reads `data`;
+- made "a distinct, truthful name" an explicit requirement in its plan.
 
-## 6. Process note
+That is the treatment adopted here after the correction.
 
-S51 was **not given to Mistral**. Before writing its prompt, the orchestrator checked
-whether the statement was provable and found the counterexample. A model asked to prove a
-false statement either fails or "succeeds" by weakening the statement, and Mistral had done
-the latter in earlier steps. Changing a trusted statement is the owner's decision, so the
-step waited for user approval before the hint-aware version was adopted and proved.
+## 6. Process notes
+
+- S51 was not given to Mistral. Before writing its prompt, the orchestrator found the
+  counterexample.
+- The orchestrator then misdiagnosed the cause as a spec bug, without searching the
+  trusted challenge for the documented rule. It proposed changing the template, and
+  the user approved that on the strength of this wrong explanation. Lesson: before
+  calling a trusted statement wrong, search the trusted files for its rationale.
+- To satisfy the real obligation, the projected design would have to compute its hint
+  values (`R.y`, `H`, the scalar bits, the table) as functions of the inputs and earlier
+  witnesses, using only IR operations. Alternatively, the challenge owners would have to
+  agree to accept hints. That is a design or governance decision, not a proof task.

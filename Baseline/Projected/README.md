@@ -119,7 +119,7 @@ Duplicate terms in a linear combination are summed modulo p.
 
 ## Solution/Projected submission status (S54)
 
-**Status:** Complete — every template slot is proved; no `sorry`. One trusted statement was changed (`computableWitness`, see below).
+**Status:** Every template slot is proved except `computableWitness`, which this hint-based design cannot satisfy (see below). The trusted template is unchanged.
 
 The `Solution/Projected/Submission.lean` module fills every slot of the projected
 ECDSA template:
@@ -135,25 +135,25 @@ ECDSA template:
 | `witgenIsIR` | ✓ | propext, Classical.choice, Quot.sound | All witnesses IR |
 | `requirementsChannelsLawful` | ✓ | propext, Classical.choice, Quot.sound | No channels |
 | `formalCircuit` | ✓ | propext, Classical.choice, Quot.sound | Bundled structure |
-| `computableWitness` | ✓ | propext, Classical.choice, Quot.sound | Hint-aware statement (changed 2026-11-30), Proof/Witness.lean |
+| `computableWitness` | open | propext, **sorryAx**, Classical.choice, Quot.sound | Unsatisfiable for this design; the hint-aware variant `computableWitness_fixedHint` is proved (Proof/Witness.lean) |
 
 ### Cost
 - **4,631 allocations + 4,636 rows = 9,267 score** — matches the measured baseline exactly.
 
 ### Axiom audit
 See `Baseline/Projected/proof-validation-projected.txt` for the full `#print axioms` output.
-All theorems depend only on the allowed axioms `propext`, `Classical.choice`, `Quot.sound`.
+All theorems depend only on the allowed axioms `propext`, `Classical.choice`, `Quot.sound`,
+except `computableWitness` (`sorry`, reported KNOWN OPEN by `scripts/check_axioms.py`).
 
-**Changed trusted statement — `computableWitness`.** The original statement
-`∀ n input, OnlyAccessedBelow n (eval · input) → Circuit.ComputableWitnesses (main input) n`
-is false for any circuit whose witnesses read the prover hint: Clean's
-`ProverEnvironment.AgreesBelow` compares only `get`, not `hint`, so two environments with
-the same variables but different hints give different witnesses
-(`Tests/ComputableWitnessOriginalFalse.lean` proves `¬` of it for this `main`). The template
-`Challenge/Instances/ECDSA_P256_Projected/Challenge.lean` now states it hint-aware:
-`… → ∀ env env', env.hint = env'.hint → ((main input).operations n).ComputableWitnesses n env env'`
-(witness generation always runs with one fixed hint). The Digest template has the same
-original statement and the same problem for hint-reading circuits.
+**`computableWitness` is open by design.** The challenge requires every witness to be a
+function of the circuit input and the earlier witnesses: `Challenge/Utils/WitgenIR.lean:47-55`
+explains that the obligation's hint-blind `AgreesBelow` exists to rule out `hintGet`/`dataGet`
+leaves. This design reads `R.y`, `H`, the table and the scalar bits from the prover hint, so it
+cannot satisfy it; `Tests/ComputableWitnessOriginalFalse.lean` proves the negation for this
+`main`. What holds is proved under a distinct name, `computableWitness_fixedHint`: every witness
+depends only on earlier variables and the hint. Satisfying the real obligation would need the
+hint values computed in-circuit from the inputs, or the challenge owners accepting hints.
+Details: `docs/lean-agent-mistral-medium-35/S51-computableWitness.md`.
 
 ### Re-running the axiom check
 ```sh

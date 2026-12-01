@@ -101,9 +101,8 @@ Still required:
 
 > **S54 Update:** Items 1–3 below are **COMPLETE** for the projected instance.
 > All gadget proofs (G1–G9), fixed-base (C1), ladder (C2), top-level soundness
-> (C3), completeness (C4), and structural obligations (O1–O5)
-> are proved. The `Solution/Projected/Submission.lean` module fills every template slot
-> with the actual implementations.
+> (C3), completeness (C4), and structural obligations O1–O3 and O5 are proved. O4
+> (`computableWitness`) is open: this hint-based design cannot satisfy it (item 4).
 
 1. ✅ **COMPLETE** — Connect the actual Clean operations, scalar comparator, selectors, constant
    tables and loops to the mathematical relation (Solution/Projected/Proof/*.lean).
@@ -111,16 +110,18 @@ Still required:
    candidate family (Solution/Projected/Math/OffsetGood.lean, Solution/Projected/Proof/Completeness.lean).
 3. ✅ **COMPLETE** — Circuit soundness, completeness, cost and R1CS-shape proof package
    (Solution/Projected/Proof/Soundness.lean, Completeness.lean, Cost.lean, R1CS.lean, IR.lean, Channels.lean).
-4. ✅ **COMPLETE** — `computableWitness` (Solution/Projected/Proof/Witness.lean), against a
-   hint-aware trusted statement: the original one is false for hint-reading circuits (Clean's
-   `ProverEnvironment.AgreesBelow` compares only `get`, not `hint`;
-   Tests/ComputableWitnessOriginalFalse.lean), so the template now also assumes
-   `env.hint = env'.hint`. See the decision log (docs/ecdsa-proof-plan.md §12).
+4. ⚠️ **OPEN, by design** — `computableWitness`. The challenge requires witnesses to be
+   functions of the input and earlier witnesses (`Challenge/Utils/WitgenIR.lean:47-55`), and this
+   design reads its witnesses from the prover hint, so the obligation is unsatisfiable
+   (Tests/ComputableWitnessOriginalFalse.lean). The hint-aware variant is proved as
+   `computableWitness_fixedHint` (Solution/Projected/Proof/Witness.lean); the trusted template is
+   unchanged. Closing O4 needs the hint values computed in-circuit, or the challenge owners
+   accepting hints. See docs/lean-agent-mistral-medium-35/S51-computableWitness.md.
 5. Treat export correctness separately: the sparse matrix exporter is tested
    tooling, not a formally verified compiler.
 
-**Summary:** The projected instance is **complete** (one trusted statement changed: `computableWitness`, hint-aware).
-All proofs are done with only the allowed axioms (`propext`, `Classical.choice`, `Quot.sound`).
+**Summary:** The projected instance is complete except `computableWitness` (open by design, item 4).
+All other proofs use only the allowed axioms (`propext`, `Classical.choice`, `Quot.sound`).
 Cost is exactly 9,267 (4,631 allocations + 4,636 rows).
 
 See the [experiment README](../Baseline/Projected/README.md),
