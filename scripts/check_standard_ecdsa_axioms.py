@@ -56,6 +56,8 @@ REQUIRED = {
     'StandardECDSA.main_complete_with_seed',
     'StandardECDSA.main_completeness_of_standard',
     'StandardECDSA.main_completeWitness_of_standard',
+    'StandardECDSA.main_completeness_at',
+    'StandardECDSA.main_completeWitness_at',
     'StandardECDSA.main_honestData',
     'StandardECDSA.main_referenceData',
     'StandardECDSA.main_famOf_eq',

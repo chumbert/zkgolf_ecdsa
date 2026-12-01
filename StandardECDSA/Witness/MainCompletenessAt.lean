@@ -378,4 +378,28 @@ theorem main_completeWitness_at (n : ℕ) (hn : 6 ≤ n)
       D.fam D.hm) env n hhint hw).symm)
     hQnsE hRnsE hgood
 
+/-! ## The deliverable contract (EcdsaSha256.Contracts.EcdsaCompletenessAt) -/
+
+/-- The frozen contract of the ECDSA path (`EcdsaSha256.Contracts.EcdsaCompletenessAt`
+in the spartan-lean-proof repository, copied verbatim): for every standard-valid
+input and every offset `n ≥ 6` there is a prover hint such that any environment
+carrying the inputs and that hint, with its wires from `n` on filled by the
+circuit's own witness generators, satisfies every ECDSA constraint. -/
+theorem main_completeness_at (pkX pkY digestLo digestHi r s : K)
+    (hstd : standardVerify pkX pkY digestLo digestHi r s)
+    (hlo : digestLo.val < 2 ^ 128) (hhi : digestHi.val < 2 ^ 128) :
+    ∀ n : ℕ, 6 ≤ n →
+      ∃ hint : ProverHint Fp, ∀ env : ProverEnvironment Fp,
+        InputEmbedding inputVar env pkX pkY digestLo digestHi r s →
+        env.hint = hint →
+        env.UsesLocalWitnessesCompleteness n ((main inputVar).operations n) →
+        ConstraintsHold.Completeness env ((main inputVar).operations n) := by
+  intro n hn
+  refine ⟨(main_honestData_at n hn pkX pkY digestLo digestHi r s hstd hlo hhi).env.hint, ?_⟩
+  intro env hIn hhint hw
+  exact main_complete_with_seed inputVar env n hw
+    (main_completeWitness_at n hn pkX pkY digestLo digestHi r s hstd hlo hhi env hIn
+      (hhint.trans (main_honestData_at n hn pkX pkY digestLo digestHi r s hstd hlo hhi).hhint)
+      hw)
+
 end StandardECDSA

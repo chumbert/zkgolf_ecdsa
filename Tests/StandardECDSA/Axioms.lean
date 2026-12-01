@@ -29,6 +29,7 @@ import StandardECDSA.Witness.InputEmbedding
 import StandardECDSA.Cost
 import StandardECDSA.NoLookupSub
 import StandardECDSA.Witness.MainCompletenessStandard
+import StandardECDSA.Witness.MainCompletenessAt
 import StandardECDSA.Math.SignatureEquation
 import StandardECDSA.Math.OffsetCandidates
 import StandardECDSA.Math.OffsetFamily
@@ -59,6 +60,8 @@ import StandardECDSA.Witness.MainCompleteness
 #print axioms StandardECDSA.main_complete_with_seed
 #print axioms StandardECDSA.main_completeness_of_standard
 #print axioms StandardECDSA.main_completeWitness_of_standard
+#print axioms StandardECDSA.main_completeness_at
+#print axioms StandardECDSA.main_completeWitness_at
 #print axioms StandardECDSA.main_honestData
 #print axioms StandardECDSA.main_referenceData
 #print axioms StandardECDSA.main_famOf_eq
