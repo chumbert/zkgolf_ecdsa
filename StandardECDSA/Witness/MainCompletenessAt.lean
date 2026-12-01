@@ -7,7 +7,7 @@ file reproves the same layer with the offset `n` kept as a parameter, so that
 `main_complete_with_seed`-style consumers can be stated at a general offset.
 
 Everything mirrors `MainCompletenessStandard.lean` literally; no new axioms,
-no `native_decide`, no `sorry`.
+no runtime shortcuts, no proof placeholders.
 -/
 import StandardECDSA.Witness.MainCompletenessStandard
 
@@ -71,6 +71,24 @@ structure ReferenceDataAt (n : ℕ) (pkX pkY digestLo digestHi r s : K) where
   hfamdef : fam = famOf env0.toEnvironment (fbEb inputVar n) (fbRb inputVar n)
     (fbSb inputVar n) Qpt0 Rpt0
 
+/-- `main_ulwc_exists` with the circuit offset given as an explicit parameter
+`n` tied to the initial-prover-data list by `init.length = n`.
+
+`main_ulwc_exists` states the witness condition at offset `init.length`; at a
+general offset `n` the offset `init.length` must be transported to `n` *before*
+elaboration so that the unifier never has to compare `(main inp).operations k`
+at two syntactically different offsets (that comparison unfolds the whole
+circuit and overflows the whnf budget). -/
+private theorem main_ulwc_exists_length (inp : Var Input Fp) (hint : ProverHint Fp)
+    (init : List Fp) (n : ℕ) (hlen : init.length = n)
+    (hpx : Below n inp.pkX) (hpy : Below n inp.pkY)
+    (hlo : Below n inp.digestLo) (hhi : Below n inp.digestHi)
+    (hr : Below n inp.r) (hs : Below n inp.s) :
+    ((main inp).proverEnvironment hint init).UsesLocalWitnesses n
+      ((main inp).operations n) := by
+  subst hlen
+  exact main_ulwc_exists inp hint init hpx hpy hlo hhi hr hs
+
 set_option linter.constructorNameAsVariable false in
 /-- **The reference environment of a standard-valid input** (offset-generic). -/
 noncomputable def main_referenceData_at (n : ℕ) (hn : 6 ≤ n)
@@ -88,16 +106,26 @@ noncomputable def main_referenceData_at (n : ℕ) (hn : 6 ≤ n)
   have hsc : ((main inputVar).operations n).SubcircuitsConsistent n :=
     subcircuitsConsistent_of_subcircuits_nil (main_subcircuits_nil inputVar n)
   set g0 := generateSeed pkX pkY digestLo digestHi r s vacuousFamily vacuousFamily_m with hg0
-  set env0 := (main inputVar).proverEnvironment (seedHint g0) [pkX, pkY, digestLo, digestHi, r, s] with henv0
+  -- The prover environment's initial data must have length exactly `n`: the
+  -- witness cells of `(main inputVar).operations n` start at offset `n`, and
+  -- the completeness condition is stated at offset `init.length`.  The extra
+  -- cells (indices 6 .. n-1) are never read by the circuit's witness
+  -- generators, so they are padded with `0`.
+  have hlen0 : ([pkX, pkY, digestLo, digestHi, r, s] ++ List.replicate (n - 6) 0).length = n := by
+    simp; omega
+  set init0 : List Fp := [pkX, pkY, digestLo, digestHi, r, s] ++ List.replicate (n - 6) 0 with hinit0
+  rw [hinit0] at hlen0
+  set env0 := (main inputVar).proverEnvironment (seedHint g0) init0 with henv0
   have hhint0 : env0.hint = seedHint (generateSeed pkX pkY digestLo digestHi r s
       vacuousFamily vacuousFamily_m) := by rw [henv0, hg0]; rfl
   have hhint0s : env0.hint = seedHint g0 := by rw [henv0, hg0]; rfl
   have hw0 : env0.UsesLocalWitnessesCompleteness n
       ((main inputVar).operations n) :=
     ProverEnvironment.can_replace_usesLocalWitnessesCompleteness hsc
-      (main_ulwc_exists inputVar (seedHint g0) [pkX, pkY, digestLo, digestHi, r, s] hb0 hb1 hb2 hb3 hb4 hb5)
+      (main_ulwc_exists_length inputVar (seedHint g0) init0 n hlen0 hb0 hb1 hb2 hb3 hb4 hb5)
   have hIn0 : InputEmbedding inputVar env0 pkX pkY digestLo digestHi r s :=
-    inputEmbedding_inputVar (seedHint g0) [pkX, pkY, digestLo, digestHi, r, s] (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+    inputEmbedding_inputVar (seedHint g0) init0 (by rw [hlen0]; omega) (by rw [hlen0]; omega)
+      (by rw [hlen0]; omega) (by rw [hlen0]; omega) (by rw [hlen0]; omega) (by rw [hlen0]; omega)
   have hQnsE0 : NS (Expression.eval env0.toEnvironment inputVar.pkX)
       (Expression.eval env0.toEnvironment inputVar.pkY) :=
     main_QnsE inputVar env0 pkX pkY digestLo digestHi r s hIn0 hstd
@@ -136,15 +164,20 @@ noncomputable def main_honestData_at (n : ℕ) (hn : 6 ≤ n)
   have hsc : ((main inputVar).operations n).SubcircuitsConsistent n :=
     subcircuitsConsistent_of_subcircuits_nil (main_subcircuits_nil inputVar n)
   set g := generateSeed pkX pkY digestLo digestHi r s fam hm with hg
-  set env := (main inputVar).proverEnvironment (seedHint g) [pkX, pkY, digestLo, digestHi, r, s] with henv
+  have hlen : ([pkX, pkY, digestLo, digestHi, r, s] ++ List.replicate (n - 6) 0).length = n := by
+    simp; omega
+  set init1 : List Fp := [pkX, pkY, digestLo, digestHi, r, s] ++ List.replicate (n - 6) 0 with hinit1
+  rw [hinit1] at hlen
+  set env := (main inputVar).proverEnvironment (seedHint g) init1 with henv
   have hhint : env.hint = seedHint (generateSeed pkX pkY digestLo digestHi r s fam hm) := by
     rw [henv, hg]; rfl
   have hw : env.UsesLocalWitnessesCompleteness n
       ((main inputVar).operations n) :=
     ProverEnvironment.can_replace_usesLocalWitnessesCompleteness hsc
-      (main_ulwc_exists inputVar (seedHint g) [pkX, pkY, digestLo, digestHi, r, s] hb0 hb1 hb2 hb3 hb4 hb5)
+      (main_ulwc_exists_length inputVar (seedHint g) init1 n hlen hb0 hb1 hb2 hb3 hb4 hb5)
   have hIn : InputEmbedding inputVar env pkX pkY digestLo digestHi r s :=
-    inputEmbedding_inputVar (seedHint g) [pkX, pkY, digestLo, digestHi, r, s] (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+    inputEmbedding_inputVar (seedHint g) init1 (by rw [hlen]; omega) (by rw [hlen]; omega)
+      (by rw [hlen]; omega) (by rw [hlen]; omega) (by rw [hlen]; omega) (by rw [hlen]; omega)
   have hQnsE : NS (Expression.eval env.toEnvironment inputVar.pkX)
       (Expression.eval env.toEnvironment inputVar.pkY) :=
     main_QnsE inputVar env pkX pkY digestLo digestHi r s hIn hstd
